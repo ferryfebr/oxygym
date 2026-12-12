@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+
+    <title>@hasSection('title')@yield('title') — @endif{{ config('app.name', 'OXYGYM') }}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Michroma&display=swap"
+        rel="stylesheet">
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body>
+    <a class="skip-link" href="#main">Lewati ke konten</a>
+
+    <div class="app-shell" x-data="{ collapsed: false }">
+        <aside id="app-sidebar" class="sidebar" :class="{ 'sidebar--collapsed': collapsed }"
+            aria-label="Navigasi utama">
+            <div class="sidebar__header">
+                <div class="brand">
+                    @if (file_exists(public_path('brand/logo-mark.svg')))
+                        <img src="{{ asset('brand/logo-mark.svg') }}" alt="OXYGYM" width="36" height="36">
+                    @else
+                        <span class="brand__mark" aria-hidden="true">OG</span>
+                    @endif
+
+                    <div class="brand__text">
+                        <p class="brand__name">{{ config('app.name', 'OXYGYM') }}</p>
+                        <p class="brand__tagline">Breathe. Train. Evolve.</p>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="sidebar__nav">
+                @include('layouts.partials.nav')
+            </nav>
+
+            @hasSection('sidebar-footer')
+                <div class="sidebar__footer">
+                    @yield('sidebar-footer')
+                </div>
+            @endif
+        </aside>
+
+        <div class="app-main">
+            <header class="topbar">
+                <div class="topbar__start">
+                    <button type="button" class="icon-btn sidebar-toggle" aria-label="Ciutkan sidebar"
+                        aria-controls="app-sidebar" :aria-expanded="(!collapsed).toString()"
+                        @click="collapsed = !collapsed">
+                        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                            <path d="M2 5h14M2 9h14M2 13h9" stroke="currentColor" stroke-width="1.5"
+                                stroke-linecap="round" />
+                        </svg>
+                    </button>
+
+                    @yield('header')
+                </div>
+
+                <div class="topbar__end">
+                    <div class="cluster">
+                        <span class="caption text-muted">
+                            {{ auth()->user()->name }}@if (auth()->user()->name !== auth()->user()->role->label())
+                                · {{ auth()->user()->role->label() }}
+                            @endif
+                        </span>
+
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <x-button variant="ghost" type="submit">Keluar</x-button>
+                        </form>
+                    </div>
+                </div>
+            </header>
+
+            <main id="main" class="content">
+                @hasSection('page-title')
+                    <div class="page-header">
+                        <div class="page-header__title">
+                            <span class="brand-stroke" aria-hidden="true"></span>
+                            <h1 class="display-l">@yield('page-title')</h1>
+                        </div>
+
+                        @hasSection('page-actions')
+                            <div>@yield('page-actions')</div>
+                        @endif
+                    </div>
+                @endif
+
+                @yield('content')
+            </main>
+        </div>
+    </div>
+
+    <x-toast />
+
+    @if (session('status'))
+        <div x-data x-init="$store.toasts.push({ type: 'success', message: @js(session('status')) })"></div>
+    @endif
+
+    @if (isset($errors) && $errors->any())
+        <div x-data x-init="$store.toasts.push({ type: 'danger', message: @js($errors->first()) })"></div>
+    @endif
+
+    @stack('scripts')
+</body>
+</html>

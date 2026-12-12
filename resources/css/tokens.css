@@ -1,0 +1,64 @@
+:root {
+  /* Latar */
+  --bg-base: #0A0A0B;
+  --bg-surface: #121214;
+  --bg-elevated: #1A1A1D;
+  --bg-inverse: #F5F5F5;
+
+  /* Garis */
+  --border-subtle: #1F1F23;
+  --border-default: #2A2A30;
+  --border-strong: #3E3E46;
+
+  /* Teks */
+  --text-primary: #F5F5F5;
+  --text-secondary: #B4B4BC;
+  --text-muted: #8A8A93;
+  --text-on-inverse: #0A0A0B;
+
+  /* Perak (aksen merek) */
+  --silver-100: #FFFFFF;
+  --silver-300: #C9CBD1;
+  --silver-500: #8E9097;
+  --silver-gradient: linear-gradient(135deg, #FFFFFF 0%, #C9CBD1 45%, #8E9097 100%);
+
+  /* Status (hanya untuk makna, bukan dekorasi) */
+  --success: #5FCF8F;
+  --warning: #E5B454;
+  --danger: #E5675F;
+  --info: #7AA2E3;
+  --success-bg: rgba(95, 207, 143, 0.12);
+  --warning-bg: rgba(229, 180, 84, 0.12);
+  --danger-bg: rgba(229, 103, 95, 0.12);
+  --info-bg: rgba(122, 162, 227, 0.12);
+
+  /* Bentuk */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --cut: 12px;
+
+  /* Jarak (kelipatan 4 px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Tipografi */
+  --font-display: "Michroma", "Syncopate", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Gerak */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+
+  /* Bayangan: nyaris tidak dipakai; kedalaman dari warna latar dan garis */
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --focus-ring: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--silver-300);
+}

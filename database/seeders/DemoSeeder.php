@@ -146,13 +146,12 @@ class DemoSeeder extends Seeder
             return $member;
         };
 
-        $duration = fn (Member $member, string $package, Carbon $start, Carbon $end, MembershipStatus $status = MembershipStatus::ACTIVE) => $member->memberships()->create([
+        $duration = fn (Member $member, string $package, Carbon $start, Carbon $end) => $member->memberships()->create([
             'package_id' => $packages[$package]->id,
             'start_date' => $start,
             'end_date' => $end,
             'visits_remaining' => null,
-            'status' => $status,
-            'frozen_at' => $status === MembershipStatus::FROZEN ? today()->subDays(5) : null,
+            'status' => MembershipStatus::ACTIVE,
         ]);
 
         $quota = fn (Member $member, string $package, int $remaining, Carbon $start, Carbon $end) => $member->memberships()->create([
@@ -171,9 +170,6 @@ class DemoSeeder extends Seeder
 
         $members['Kedaluwarsa'] = $make('Kedaluwarsa', '081200000003');
         $duration($members['Kedaluwarsa'], 'Bulanan', today()->subDays(40), today()->subDays(10));
-
-        $members['Freeze'] = $make('Freeze', '081200000004');
-        $duration($members['Freeze'], 'Bulanan', today()->subDays(20), today()->addDays(10), MembershipStatus::FROZEN);
 
         $members['Kuota Banyak'] = $make('Kuota Banyak', '081200000005');
         $quota($members['Kuota Banyak'], 'Paket 10 Kunjungan', 7, today()->subDays(15), today()->addDays(45));

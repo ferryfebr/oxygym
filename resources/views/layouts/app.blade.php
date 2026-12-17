@@ -17,7 +17,9 @@
 <body>
     <a class="skip-link" href="#main">Lewati ke konten</a>
 
-    <div class="app-shell" x-data="{ collapsed: false }">
+    @php($portalShell = in_array(auth()->user()?->role, [\App\Enums\Role::MEMBER, \App\Enums\Role::TRAINER], true))
+
+    <div class="app-shell @if ($portalShell) app-shell--portal @endif" x-data="{ collapsed: false }">
         <aside id="app-sidebar" class="sidebar" :class="{ 'sidebar--collapsed': collapsed }"
             aria-label="Navigasi utama">
             <div class="sidebar__header">
@@ -95,6 +97,10 @@
             </main>
         </div>
     </div>
+
+    @if ($portalShell)
+        @include('layouts.partials.bottom-nav')
+    @endif
 
     <x-toast />
 

@@ -16,6 +16,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Percayai header reverse proxy (Cloudflare Tunnel / HTTPS terminator) agar
+        // skema https, host, port, dan IP klien dari X-Forwarded-* dikenali Laravel.
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'active' => EnsureActiveUser::class,
             'role' => EnsureRole::class,

@@ -81,15 +81,6 @@ class CheckInTest extends TestCase
         $this->assertDatabaseCount('visits', 0);
     }
 
-    public function test_frozen_membership_cannot_check_in(): void
-    {
-        $member = Member::factory()->create();
-        Membership::factory()->state(['member_id' => $member->id])->frozen()->create();
-
-        $this->checkIn($member)->assertSessionHasErrors('member_id');
-        $this->assertDatabaseCount('visits', 0);
-    }
-
     public function test_member_without_package_is_rejected(): void
     {
         $member = Member::factory()->create();

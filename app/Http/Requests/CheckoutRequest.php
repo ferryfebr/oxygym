@@ -11,7 +11,7 @@ class CheckoutRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'member_id' => ['nullable', 'integer', Rule::exists('members', 'id')],
+            'member_id' => ['nullable', 'integer', Rule::exists('members', 'id')->whereNull('deleted_at')],
             'guest_name' => ['nullable', 'string', 'max:100'],
             'guest_phone' => ['nullable', 'string', 'max:20'],
             'payment_method' => ['required', Rule::enum(PaymentMethod::class)],

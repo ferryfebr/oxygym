@@ -18,7 +18,11 @@
     <main class="auth-shell">
         <div class="auth-card @hasSection('cut') cut-corner @endif">
             <div class="auth-brand">
-                @if (file_exists(public_path('brand/logo-mark.svg')))
+                @if (file_exists(public_path('brand/logo-full.svg')))
+                    <img src="{{ asset('brand/logo-full.svg') }}"
+                        alt="{{ config('app.name', 'OXYGYM') }} — Breathe. Train. Evolve."
+                        class="auth-logo" width="220" height="72">
+                @elseif (file_exists(public_path('brand/logo-mark.svg')))
                     <img src="{{ asset('brand/logo-mark.svg') }}" alt="OXYGYM" width="56" height="56">
                 @else
                     <span class="brand__mark" aria-hidden="true">OG</span>

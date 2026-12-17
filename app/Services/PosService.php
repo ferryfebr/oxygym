@@ -26,19 +26,29 @@ class PosService
     {
         return DB::transaction(function () use ($data, $cashier) {
             $shift = $this->shifts->requireOpen($cashier);
-            $member = ($data['member_id'] ?? null) ? Member::findOrFail($data['member_id']) : null;
+            $member = ($data['member_id'] ?? null)
+                ? Member::whereKey($data['member_id'])->lockForUpdate()->firstOrFail()
+                : null;
 
-            $packageIds = collect($data['items'])->where('item_type', 'package')->pluck('item_id')->unique();
-            $productIds = collect($data['items'])->where('item_type', 'product')->pluck('item_id')->unique();
+            if ($member) {
+                $member->memberships()->lockForUpdate()->pluck('id');
+            }
+
+            $items = collect($data['items']);
+            $packageIds = $items->where('item_type', 'package')->pluck('item_id')->unique();
+            $productIds = $items->where('item_type', 'product')->pluck('item_id')->unique();
 
             $packages = Package::whereIn('id', $packageIds)->where('is_active', true)->get()->keyBy('id');
-            $products = Product::whereIn('id', $productIds)->where('is_active', true)->get()->keyBy('id');
+            $products = Product::whereIn('id', $productIds)->where('is_active', true)->lockForUpdate()->get()->keyBy('id');
+            $productQuantities = $items->where('item_type', 'product')
+                ->groupBy(fn ($item) => (int) $item['item_id'])
+                ->map(fn ($lines) => $lines->sum(fn ($line) => (int) $line['qty']));
 
             $lines = [];
             $subtotal = 0;
             $needsGuest = false;
 
-            foreach ($data['items'] as $item) {
+            foreach ($items as $item) {
                 $qty = (int) $item['qty'];
 
                 if ($item['item_type'] === 'package') {
@@ -56,7 +66,7 @@ class PosService
                     $product = $products->get($item['item_id'])
                         ?? throw new \DomainException('Produk tidak ditemukan atau sudah nonaktif.');
 
-                    if ($product->stock < $qty) {
+                    if ($product->stock < (int) $productQuantities->get($product->id, 0)) {
                         throw new \DomainException('Stok '.$product->name.' tidak cukup.');
                     }
 
@@ -155,7 +165,10 @@ class PosService
                 }
             });
 
-            $transaction->memberships()->update(['status' => MembershipStatus::VOID]);
+            $membershipIds = $transaction->memberships()->lockForUpdate()->pluck('id');
+            if ($membershipIds->isNotEmpty()) {
+                $transaction->memberships()->whereIn('id', $membershipIds)->update(['status' => MembershipStatus::VOID]);
+            }
 
             $old = $transaction->only(['status']);
             $transaction->update([

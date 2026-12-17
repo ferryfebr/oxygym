@@ -11,7 +11,6 @@ use App\Http\Controllers\Manage\AnnouncementController;
 use App\Http\Controllers\Manage\DashboardController as ManageDashboardController;
 use App\Http\Controllers\Manage\MeasurementController;
 use App\Http\Controllers\Manage\MemberController;
-use App\Http\Controllers\Manage\MembershipController;
 use App\Http\Controllers\Manage\MemberTrainerController;
 use App\Http\Controllers\Manage\PackageController;
 use App\Http\Controllers\Manage\ProductController;
@@ -21,6 +20,7 @@ use App\Http\Controllers\Manage\ReportController;
 use App\Http\Controllers\Manage\TrainerController;
 use App\Http\Controllers\Manage\TransactionController as ManageTransactionController;
 use App\Http\Controllers\Manage\UserController;
+use App\Http\Controllers\Manage\WorkoutProgramController;
 use App\Http\Controllers\Member\DashboardController as MemberDashboardController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\Pos\CheckInController;
@@ -46,7 +46,7 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/dashboard', DashboardController::class)->middleware('force-password')->name('dashboard');
     Route::get('/password/change', [PasswordController::class, 'edit'])->name('password.change');
     Route::put('/password/change', [PasswordController::class, 'update']);
 });
@@ -72,11 +72,12 @@ Route::middleware(['auth', 'active', 'force-password'])->group(function () {
         Route::get('/members/{member}/edit', [MemberController::class, 'edit'])->name('members.edit');
         Route::put('/members/{member}', [MemberController::class, 'update'])->name('members.update');
         Route::delete('/members/{member}', [MemberController::class, 'destroy'])->name('members.destroy');
-        Route::post('/memberships/{membership}/freeze', [MembershipController::class, 'freeze'])->name('memberships.freeze');
-        Route::post('/memberships/{membership}/unfreeze', [MembershipController::class, 'unfreeze'])->name('memberships.unfreeze');
         Route::post('/members/{member}/trainers', [MemberTrainerController::class, 'store'])->name('members.trainers.store');
         Route::delete('/members/{member}/trainers/{assignment}', [MemberTrainerController::class, 'end'])->name('members.trainers.end');
         Route::post('/members/{member}/measurements', [MeasurementController::class, 'store'])->name('members.measurements.store');
+        Route::post('/members/{member}/programs', [WorkoutProgramController::class, 'store'])->name('programs.store');
+        Route::put('/programs/{program}', [WorkoutProgramController::class, 'update'])->name('programs.update');
+        Route::delete('/programs/{program}', [WorkoutProgramController::class, 'destroy'])->name('programs.destroy');
 
         Route::get('/trainers', [TrainerController::class, 'index'])->name('trainers.index');
         Route::get('/trainers/create', [TrainerController::class, 'create'])->name('trainers.create');
@@ -139,8 +140,10 @@ Route::middleware(['auth', 'active', 'force-password'])->group(function () {
     Route::prefix('pos')->name('pos.')->middleware('role:cashier,owner,super_admin')->group(function () {
         Route::get('/', [PosController::class, 'index'])->name('index');
         Route::get('/members/search', [PosController::class, 'searchMembers'])->name('members.search');
-        Route::get('/receipt/{transaction}', [CheckoutController::class, 'receipt'])->name('receipt');
         Route::get('/transactions', [PosTransactionController::class, 'index'])->name('transactions.index');
+        Route::get('/transactions/{transaction}', [PosTransactionController::class, 'show'])->name('transactions.show');
+
+        Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
 
         Route::middleware('pos.throttle')->group(function () {
             Route::post('/members/{member}/check-in', [CheckInController::class, 'store'])->name('check-in');

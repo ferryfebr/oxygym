@@ -160,6 +160,63 @@ class PtAndPortalTest extends TestCase
             ->assertSee('chart__line-fat');
     }
 
+    public function test_owner_can_manage_member_workout_programs(): void
+    {
+        $owner = User::factory()->owner()->create(['must_change_password' => false]);
+        $trainer = Trainer::factory()->create(['name' => 'PT Owner']);
+        $member = Member::factory()->create();
+
+        $this->actingAs($owner)->post("/manage/members/{$member->id}/programs", [
+            'trainer_id' => $trainer->id,
+            'title' => 'Program Owner',
+            'content' => 'Latihan kekuatan.',
+            'valid_from' => today()->toDateString(),
+        ])->assertRedirect();
+
+        $program = WorkoutProgram::where('title', 'Program Owner')->firstOrFail();
+        $this->assertSame($member->id, $program->member_id);
+        $this->assertSame($trainer->id, $program->trainer_id);
+
+        $this->actingAs($owner)->put("/manage/programs/{$program->id}", [
+            'title' => 'Program Owner Diperbarui',
+            'content' => 'Latihan kekuatan dan kardio.',
+        ])->assertRedirect();
+
+        $this->assertSame('Program Owner Diperbarui', $program->fresh()->title);
+
+        $this->actingAs($owner)->delete("/manage/programs/{$program->id}")->assertRedirect();
+        $this->assertDatabaseMissing('workout_programs', ['id' => $program->id]);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'workout_program.deleted']);
+    }
+
+    public function test_trainer_can_search_bound_members_by_name_or_phone(): void
+    {
+        $trainerUser = User::factory()->trainer()->create();
+        $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
+        $budi = Member::factory()->create(['name' => 'Budi Binaan', 'phone' => '081211112222']);
+        $andi = Member::factory()->create(['name' => 'Andi Binaan', 'phone' => '081233334444']);
+        $unbound = Member::factory()->create(['name' => 'Budi Bukan Binaan', 'phone' => '081255556666']);
+
+        foreach ([$budi, $andi] as $member) {
+            MemberTrainer::create([
+                'member_id' => $member->id,
+                'trainer_id' => $trainer->id,
+                'started_at' => today(),
+            ]);
+        }
+
+        $this->actingAs($trainerUser)->get('/trainer/dashboard?q=Budi')
+            ->assertOk()
+            ->assertSee('Budi Binaan')
+            ->assertDontSee('Andi Binaan')
+            ->assertDontSee('Budi Bukan Binaan');
+
+        $this->actingAs($trainerUser)->get('/trainer/dashboard?q=081233334444')
+            ->assertOk()
+            ->assertSee('Andi Binaan')
+            ->assertDontSee('Budi Binaan');
+    }
+
     public function test_unbound_trainer_cannot_manage_member_program(): void
     {
         $trainerUser = User::factory()->trainer()->create();

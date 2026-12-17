@@ -9,16 +9,17 @@ use App\Models\Membership;
 use App\Models\Package;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class MembershipService
 {
     public function purchase(Member $member, Package $package, ?Transaction $transaction = null): Membership
     {
-        return match ($package->type) {
+        return DB::transaction(fn () => match ($package->type) {
             PackageType::DURATION => $this->purchaseDuration($member, $package, $transaction),
             PackageType::VISIT_PACK, PackageType::PT_SESSION => $this->purchaseQuota($member, $package, $transaction),
             PackageType::SINGLE_VISIT => throw new \InvalidArgumentException('Kunjungan harian bukan keanggotaan.'),
-        };
+        });
     }
 
     public function renew(Member $member, Package $package, ?Transaction $transaction = null): Membership
@@ -27,50 +28,17 @@ class MembershipService
             throw new \InvalidArgumentException('Perpanjangan hanya untuk paket durasi.');
         }
 
-        return $this->purchaseDuration($member, $package, $transaction);
-    }
-
-    public function freeze(Membership $membership): Membership
-    {
-        if ($membership->package->type !== PackageType::DURATION) {
-            throw new \InvalidArgumentException('Hanya paket durasi yang bisa di-freeze.');
-        }
-
-        if ($membership->status !== MembershipStatus::ACTIVE) {
-            throw new \InvalidArgumentException('Keanggotaan tidak aktif.');
-        }
-
-        $membership->update([
-            'status' => MembershipStatus::FROZEN,
-            'frozen_at' => today(),
-        ]);
-
-        return $membership;
-    }
-
-    public function unfreeze(Membership $membership): Membership
-    {
-        if ($membership->status !== MembershipStatus::FROZEN || ! $membership->frozen_at) {
-            throw new \InvalidArgumentException('Keanggotaan tidak sedang freeze.');
-        }
-
-        $days = (int) $membership->frozen_at->diffInDays(today());
-
-        $membership->update([
-            'end_date' => $membership->end_date->addDays($days),
-            'status' => MembershipStatus::ACTIVE,
-            'frozen_at' => null,
-        ]);
-
-        return $membership;
+        return DB::transaction(fn () => $this->purchaseDuration($member, $package, $transaction));
     }
 
     private function purchaseDuration(Member $member, Package $package, ?Transaction $transaction): Membership
     {
         $lastEnd = $member->memberships()
-            ->whereHas('package', fn ($query) => $query->where('type', PackageType::DURATION))
+            ->whereHas('package', fn ($query) => $query->withTrashed()->where('type', PackageType::DURATION))
             ->where('status', '!=', MembershipStatus::VOID)
-            ->max('end_date');
+            ->lockForUpdate()
+            ->pluck('end_date')
+            ->max();
 
         $start = $lastEnd
             ? today()->max(Carbon::parse($lastEnd)->addDay())

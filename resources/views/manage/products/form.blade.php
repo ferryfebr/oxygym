@@ -17,8 +17,8 @@
                 <x-input name="name" label="Nama produk" :value="old('name', $product->name)"
                     :error="$errors->first('name')" required />
 
-                <x-input name="price" label="Harga (Rupiah)" type="number" :value="old('price', $product->price)"
-                    :error="$errors->first('price')" min="0" required />
+                <x-input-rupiah name="price" label="Harga (Rupiah)" :value="old('price', $product->price)"
+                    :error="$errors->first('price')" required />
 
                 <x-input name="stock" label="Stok" type="number" :value="old('stock', $product->stock)"
                     :error="$errors->first('stock')" min="0" required />

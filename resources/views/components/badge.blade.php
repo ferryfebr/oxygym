@@ -8,9 +8,9 @@
         'active' => ['label' => 'AKTIF', 'class' => 'badge--success'],
         'expiring' => ['label' => 'HAMPIR HABIS', 'class' => 'badge--warning'],
         'expired' => ['label' => 'KEDALUWARSA', 'class' => 'badge--danger'],
-        'frozen' => ['label' => 'FREEZE', 'class' => 'badge--info'],
+        'info' => ['label' => 'INFO', 'class' => 'badge--info'],
         'inactive' => ['label' => 'NONAKTIF', 'class' => 'badge--void'],
-        'void' => ['label' => 'VOID', 'class' => 'badge--void'],
+        'void' => ['label' => 'DIBATALKAN', 'class' => 'badge--void'],
     ];
 
     $badge = $statuses[$status] ?? $statuses['void'];

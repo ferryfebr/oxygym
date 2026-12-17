@@ -124,14 +124,6 @@ class Member extends Model
             ->whereHas('memberships');
     }
 
-    public function scopeFrozen(Builder $query): Builder
-    {
-        return $query->whereHas('memberships', fn (Builder $query) => $query
-            ->where('status', MembershipStatus::FROZEN)
-            ->whereDate('start_date', '<=', today())
-            ->whereDate('end_date', '>=', today()));
-    }
-
     public function scopeInactive(Builder $query): Builder
     {
         return $query->whereDoesntHave('memberships');
@@ -151,16 +143,6 @@ class Member extends Model
             ->first();
     }
 
-    public function frozenMembership(): ?Membership
-    {
-        return $this->memberships()
-            ->where('status', MembershipStatus::FROZEN)
-            ->whereDate('start_date', '<=', today())
-            ->whereDate('end_date', '>=', today())
-            ->latest('frozen_at')
-            ->first();
-    }
-
     public function getMembershipStatusAttribute(): string
     {
         $membership = $this->activeMembership();
@@ -172,10 +154,6 @@ class Member extends Model
             }
 
             return 'active';
-        }
-
-        if ($this->frozenMembership()) {
-            return 'frozen';
         }
 
         return $this->memberships()->exists() ? 'expired' : 'inactive';

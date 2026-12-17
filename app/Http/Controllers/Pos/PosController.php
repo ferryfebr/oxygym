@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Enums\PaymentMethod;
+use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ConvertVisitRequest;
 use App\Models\Member;
@@ -24,14 +26,18 @@ class PosController extends Controller
 
     public function index(Request $request): View
     {
+        $shift = $this->shifts->openShift($request->user());
+
         return view('pos.index', [
-            'shift' => $this->shifts->openShift($request->user()),
+            'shift' => $shift,
             'packages' => Package::where('is_active', true)->orderBy('price')->get(),
             'products' => Product::where('is_active', true)->orderBy('name')->get(),
-            'todayTotal' => Transaction::where('cashier_id', $request->user()->id)
-                ->where('status', 'paid')
-                ->whereDate('paid_at', today())
-                ->sum('total'),
+            'todayTotal' => $shift
+                ? Transaction::where('shift_id', $shift->id)
+                    ->where('status', TransactionStatus::PAID)
+                    ->where('payment_method', PaymentMethod::CASH)
+                    ->sum('total')
+                : 0,
         ]);
     }
 

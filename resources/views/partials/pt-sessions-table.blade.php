@@ -20,7 +20,7 @@
                 @elseif ($session->status === App\Enums\PtSessionStatus::NO_SHOW)
                     <x-badge status="expiring" label="NO SHOW" />
                 @else
-                    <x-badge status="frozen" label="TERJADWAL" />
+                    <x-badge status="info" label="TERJADWAL" />
                 @endif
             </td>
             <td data-label="Aksi" class="is-numeric">

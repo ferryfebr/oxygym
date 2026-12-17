@@ -19,10 +19,10 @@
                 <select id="status" name="status" class="input">
                     <option value="">Semua</option>
                     <option value="paid" @selected(request('status') === 'paid')>Lunas</option>
-                    <option value="void" @selected(request('status') === 'void')>Void</option>
+                    <option value="void" @selected(request('status') === 'void')>Dibatalkan</option>
                 </select>
             </div>
-            <x-button variant="secondary" type="submit">Terapkan</x-button>
+            <x-button variant="secondary" type="submit">Terapkan Filter</x-button>
         </form>
     </div>
 

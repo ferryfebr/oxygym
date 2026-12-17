@@ -36,12 +36,16 @@
                     POS menolak transaksi sebelum shift dibuka. Masukkan kas awal di laci.
                 </p>
 
-                <form method="POST" action="{{ route('pos.shifts.open') }}" class="cluster">
+                <form method="POST" action="{{ route('pos.shifts.open') }}" class="cluster"
+                    style="align-items: flex-end;">
                     @csrf
-                    <x-input name="opening_cash" label="Kas awal (Rupiah)" type="number" min="0" required />
+                    <x-input-rupiah name="opening_cash" label="Kas awal (Rupiah)" :value="old('opening_cash')" required />
                     <x-input name="note" label="Catatan (opsional)" />
                     <x-button variant="primary" type="submit" class="btn--pos">Buka shift</x-button>
                 </form>
+                <div style="margin-top: var(--space-6);">
+                    <x-button variant="ghost" :href="route('pos.shifts.index')">Riwayat shift saya</x-button>
+                </div>
             </x-card>
         @else
             <x-card>
@@ -50,18 +54,21 @@
                         <p class="stat-label">Shift terbuka</p>
                         <p class="h2 num">{{ tanggal_indonesia($shift->opened_at, 'j M Y H:i') }}</p>
                         <p class="caption text-muted">
-                            Kas awal {{ rupiah($shift->opening_cash) }} · Omzet tunai Anda hari ini
+                            Kas awal {{ rupiah($shift->opening_cash) }} · Omzet tunai shift ini
                             {{ rupiah($todayTotal) }}
                         </p>
                     </div>
 
-                    <x-button variant="secondary" @click="$store.modals.open('close-shift')">Tutup shift</x-button>
+                    <div class="cluster">
+                        <x-button variant="ghost" :href="route('pos.shifts.index')">Riwayat shift</x-button>
+                        <x-button variant="secondary" @click="$store.modals.open('close-shift')">Tutup shift</x-button>
+                    </div>
                 </div>
             </x-card>
         @endif
 
         <form method="POST" action="{{ route('pos.checkout') }}" id="pos-checkout" class="pos-layout"
-            @submit="if (items.length === 0) event.preventDefault()">
+            @submit="if (($event.submitter?.dataset.action ?? 'checkout') === 'checkout' && items.length === 0) event.preventDefault()">
             @csrf
             <input type="hidden" name="member_id" :value="member?.id ?? ''">
             <input type="hidden" name="payment_method" :value="paymentMethod">
@@ -116,7 +123,7 @@
 
                             <div class="cluster">
                                 <button type="button" class="btn btn--ghost" @click="clearMember()">Ganti member</button>
-                                <button type="submit" class="btn btn--secondary"
+                                <button type="submit" class="btn btn--secondary" data-action="check-in"
                                     :formaction="`/pos/members/${member.id}/check-in`">Check-in</button>
                             </div>
                         </div>
@@ -195,7 +202,9 @@
 
                         <div class="field">
                             <label class="field__label" for="discount">Diskon (Rupiah)</label>
-                            <input id="discount" class="input" type="number" min="0" x-model.number="discount">
+                            <input id="discount" class="input" type="text" inputmode="numeric" autocomplete="off"
+                                :value="discountInput"
+                                @input="updateDiscount($event.target.value); $event.target.value = discountInput">
                         </div>
 
                         <div class="field">
@@ -217,14 +226,46 @@
                             <span class="display-l num" x-text="`Rp ${total.toLocaleString('id-ID')}`"></span>
                         </div>
 
-                        <x-button variant="primary" type="submit" class="btn--pos"
-                            x-bind:disabled="items.length === 0 || {{ $shift ? 'false' : 'true' }}">
+                        <x-button variant="primary" type="button" class="btn--pos"
+                            x-bind:disabled="items.length === 0 || {{ $shift ? 'false' : 'true' }}"
+                            @click="$store.modals.open('confirm-checkout')">
                             Bayar
                         </x-button>
                     </div>
                 </x-card>
             </aside>
         </form>
+
+        <x-modal name="confirm-checkout" title="Konfirmasi Pembayaran"
+            description="Pastikan pembayaran sudah selesai diterima dari customer sebelum transaksi disimpan.">
+            <p class="caption text-secondary">
+                Transaksi yang sudah disimpan tidak dapat diedit. Koreksi hanya dapat dilakukan dengan membatalkan transaksi.
+            </p>
+            <x-slot:footer>
+                <x-button variant="secondary" @click="$store.modals.close('confirm-checkout')">Batal</x-button>
+                <x-button variant="primary" type="submit" form="pos-checkout" data-action="checkout">
+                    Ya, Pembayaran Selesai
+                </x-button>
+            </x-slot:footer>
+        </x-modal>
+
+        @if (session('checkout_success'))
+            <div x-data x-init="$store.modals.open('checkout-success')"></div>
+            <x-modal name="checkout-success" title="Pembayaran Berhasil">
+                <div class="stack" style="gap: var(--space-2);">
+                    <p class="body-lg">
+                        Transaksi <strong>{{ session('checkout_success')['code'] }}</strong> berhasil disimpan.
+                    </p>
+                    <p class="caption text-secondary">
+                        Total {{ rupiah(session('checkout_success')['total']) }} ·
+                        {{ session('checkout_success')['payment_method'] }}
+                    </p>
+                </div>
+                <x-slot:footer>
+                    <x-button variant="primary" @click="$store.modals.close('checkout-success')">Selesai</x-button>
+                </x-slot:footer>
+            </x-modal>
+        @endif
     </div>
 
     @if ($shift)
@@ -233,7 +274,7 @@
             <form id="close-shift-form" method="POST" action="{{ route('pos.shifts.close') }}" class="stack"
                 style="gap: var(--space-4);">
                 @csrf
-                <x-input name="closing_cash" label="Kas akhir (Rupiah)" type="number" min="0" required />
+                <x-input-rupiah name="closing_cash" label="Kas akhir (Rupiah)" :value="old('closing_cash')" required />
                 <x-input name="note" label="Catatan (opsional)" />
                 <p class="caption text-muted">Kas awal {{ rupiah($shift->opening_cash) }}.</p>
             </form>

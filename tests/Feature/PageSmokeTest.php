@@ -112,7 +112,9 @@ class PageSmokeTest extends TestCase
         Package::factory()->create();
         Product::factory()->create();
 
+        $this->actingAs($cashier)->get('/dashboard')->assertOk()->assertSee('Dasbor Kasir');
         $this->actingAs($cashier)->get('/pos')->assertOk()->assertSee('POS');
         $this->actingAs($cashier)->get('/pos/transactions')->assertOk();
+        $this->actingAs($cashier)->get('/pos/shifts')->assertOk()->assertSee('Riwayat Shift Saya');
     }
 }

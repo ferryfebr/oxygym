@@ -5,11 +5,24 @@ namespace Tests\Feature;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class TransactionPageTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(Carbon::parse('2026-12-12 10:00:00', config('app.timezone')));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->travelBack();
+        parent::tearDown();
+    }
 
     public function test_cashier_only_sees_own_transactions_from_today(): void
     {
@@ -66,18 +79,17 @@ class TransactionPageTest extends TestCase
             ->assertDontSee('OXY-20261210-0001');
     }
 
-    public function test_manage_transaction_detail_and_receipt_render(): void
+    public function test_manage_transaction_detail_renders_without_receipt_route(): void
     {
         $owner = User::factory()->owner()->create(['must_change_password' => false]);
         $transaction = Transaction::factory()->create(['cashier_id' => User::factory()->cashier()]);
 
         $this->actingAs($owner)->get("/manage/transactions/{$transaction->id}")
             ->assertOk()
-            ->assertSee($transaction->code);
+            ->assertSee($transaction->code)
+            ->assertDontSee('Lihat struk');
 
-        $this->actingAs($owner)->get("/pos/receipt/{$transaction->id}")
-            ->assertOk()
-            ->assertSee($transaction->code);
+        $this->actingAs($owner)->get("/pos/receipt/{$transaction->id}")->assertNotFound();
     }
 
     public function test_trainer_cannot_access_pos_or_manage_transactions(): void

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Manage;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBodyMeasurementRequest;
+use App\Models\BodyMeasurement;
 use App\Models\Member;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +13,7 @@ class MeasurementController extends Controller
 {
     public function store(StoreBodyMeasurementRequest $request, Member $member): RedirectResponse
     {
+        $this->authorize('create', BodyMeasurement::class);
         $this->authorize('update', $member);
 
         $measurement = $member->bodyMeasurements()->create([

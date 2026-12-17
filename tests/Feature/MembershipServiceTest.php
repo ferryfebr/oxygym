@@ -4,9 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\MembershipStatus;
 use App\Models\Member;
-use App\Models\Membership;
 use App\Models\Package;
-use App\Models\User;
 use App\Services\MembershipService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -59,57 +57,5 @@ class MembershipServiceTest extends TestCase
 
         $this->assertSame(10, $membership->visits_remaining);
         $this->assertSame(today()->addDays(59)->toDateString(), $membership->end_date->toDateString());
-    }
-
-    public function test_freeze_and_unfreeze_shift_end_date_by_frozen_days(): void
-    {
-        $membership = Membership::factory()->state([
-            'member_id' => Member::factory(),
-            'start_date' => today()->subDays(10),
-            'end_date' => today()->addDays(10),
-        ])->create();
-
-        $this->service->freeze($membership);
-
-        $this->assertSame(MembershipStatus::FROZEN, $membership->status);
-        $this->assertSame(today()->toDateString(), $membership->frozen_at->toDateString());
-
-        $membership->update(['frozen_at' => today()->subDays(5)]);
-        $this->service->unfreeze($membership->fresh());
-
-        $this->assertSame(MembershipStatus::ACTIVE, $membership->fresh()->status);
-        $this->assertNull($membership->fresh()->frozen_at);
-        $this->assertSame(today()->addDays(15)->toDateString(), $membership->fresh()->end_date->toDateString());
-    }
-
-    public function test_owner_can_freeze_and_unfreeze_from_member_profile(): void
-    {
-        $owner = User::factory()->owner()->create(['must_change_password' => false]);
-        $membership = Membership::factory()->state([
-            'member_id' => Member::factory(),
-            'start_date' => today()->subDays(10),
-            'end_date' => today()->addDays(10),
-        ])->create();
-
-        $this->actingAs($owner)->post("/manage/memberships/{$membership->id}/freeze")
-            ->assertRedirect();
-
-        $this->assertSame(MembershipStatus::FROZEN, $membership->fresh()->status);
-
-        $membership->update(['frozen_at' => today()->subDays(5)]);
-
-        $this->actingAs($owner)->post("/manage/memberships/{$membership->id}/unfreeze")
-            ->assertRedirect();
-
-        $this->assertSame(MembershipStatus::ACTIVE, $membership->fresh()->status);
-        $this->assertSame(today()->addDays(15)->toDateString(), $membership->fresh()->end_date->toDateString());
-    }
-
-    public function test_only_duration_membership_can_be_frozen(): void
-    {
-        $membership = Membership::factory()->state(['member_id' => Member::factory()])->quota(5)->create();
-
-        $this->expectException(\InvalidArgumentException::class);
-        $this->service->freeze($membership);
     }
 }

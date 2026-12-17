@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pt;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBodyMeasurementRequest;
 use App\Http\Requests\StoreWorkoutProgramRequest;
+use App\Models\BodyMeasurement;
 use App\Models\Member;
 use App\Models\Trainer;
 use App\Models\WorkoutProgram;
@@ -34,6 +35,8 @@ class MemberController extends Controller
 
     public function storeProgram(StoreWorkoutProgramRequest $request, Member $member): RedirectResponse
     {
+        $this->authorize('create', WorkoutProgram::class);
+
         $trainer = $this->trainer($request);
 
         if (! $trainer->manages($member)) {
@@ -93,6 +96,8 @@ class MemberController extends Controller
 
     public function storeMeasurement(StoreBodyMeasurementRequest $request, Member $member): RedirectResponse
     {
+        $this->authorize('create', BodyMeasurement::class);
+
         $trainer = $this->trainer($request);
 
         if (! $trainer->manages($member)) {

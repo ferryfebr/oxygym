@@ -50,8 +50,8 @@
                             :error="$errors->first('valid_days')" min="1" />
                     </div>
 
-                    <x-input name="price" label="Harga (Rupiah)" type="number" :value="old('price', $package->price)"
-                        :error="$errors->first('price')" min="0" required />
+                    <x-input-rupiah name="price" label="Harga (Rupiah)" :value="old('price', $package->price)"
+                        :error="$errors->first('price')" required />
                 </div>
 
                 <label class="cluster caption text-secondary">

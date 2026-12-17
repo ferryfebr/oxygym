@@ -21,7 +21,7 @@ class TransactionPolicy
 
         if ($actor->role === Role::CASHIER) {
             return $transaction->cashier_id === $actor->id
-                || $transaction->paid_at->isToday();
+                && $transaction->paid_at->isToday();
         }
 
         return $actor->role === Role::MEMBER

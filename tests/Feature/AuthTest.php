@@ -17,7 +17,7 @@ class AuthTest extends TestCase
     {
         $cases = [
             [Role::OWNER, '/manage/dashboard'],
-            [Role::CASHIER, '/pos'],
+            [Role::CASHIER, null],
             [Role::TRAINER, '/trainer/dashboard'],
             [Role::MEMBER, '/member/dashboard'],
         ];
@@ -35,7 +35,13 @@ class AuthTest extends TestCase
 
             $response->assertRedirect('/dashboard');
 
-            $this->actingAs($user)->get('/dashboard')->assertRedirect($destination);
+            $dashboard = $this->actingAs($user)->get('/dashboard');
+
+            if ($destination === null) {
+                $dashboard->assertOk()->assertSee('Dasbor Kasir');
+            } else {
+                $dashboard->assertRedirect($destination);
+            }
 
             $this->post('/logout');
         }

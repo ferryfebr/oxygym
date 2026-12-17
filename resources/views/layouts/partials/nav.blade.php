@@ -8,6 +8,29 @@
     <span class="nav-label">Dasbor</span>
 </a>
 
+@can('create', App\Models\Transaction::class)
+    <a class="nav-item @if (request()->routeIs('pos.index')) is-active @endif" href="{{ route('pos.index') }}">
+        <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M2 4h14M2 9h14M2 14h8" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+        </span>
+        <span class="nav-label">POS</span>
+    </a>
+@endcan
+
+@can('viewAny', App\Models\Transaction::class)
+    <a class="nav-item @if (request()->routeIs('manage.transactions.*', 'pos.transactions.*')) is-active @endif"
+        href="{{ auth()->user()->isManagement() ? route('manage.transactions.index') : route('pos.transactions.index') }}">
+        <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M2 3h14v12H2zM5 7h8M5 11h5" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+        </span>
+        <span class="nav-label">Transaksi</span>
+    </a>
+@endcan
+
 @can('viewAny', App\Models\Trainer::class)
     <a class="nav-item @if (request()->routeIs('manage.trainers.*')) is-active @endif"
         href="{{ route('manage.trainers.index') }}">
@@ -139,26 +162,16 @@
     </a>
 @endcan
 
-@can('create', App\Models\Transaction::class)
-    <a class="nav-item @if (request()->routeIs('pos.*')) is-active @endif" href="{{ route('pos.index') }}">
+@can('viewAny', App\Models\CashierShift::class)
+    <a class="nav-item @if (request()->routeIs('pos.shifts.*')) is-active @endif"
+        href="{{ route('pos.shifts.index') }}">
         <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M2 4h14M2 9h14M2 14h8" stroke="currentColor" stroke-width="1.5" />
+                <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5" />
+                <path d="M9 5.5V9l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
             </svg>
         </span>
-        <span class="nav-label">POS</span>
-    </a>
-@endcan
-
-@can('viewAny', App\Models\Transaction::class)
-    <a class="nav-item @if (request()->routeIs('manage.transactions.*', 'pos.transactions.*')) is-active @endif"
-        href="{{ auth()->user()->isManagement() ? route('manage.transactions.index') : route('pos.transactions.index') }}">
-        <span class="nav-icon">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M2 3h14v12H2zM5 7h8M5 11h5" stroke="currentColor" stroke-width="1.5" />
-            </svg>
-        </span>
-        <span class="nav-label">Transaksi</span>
+        <span class="nav-label">Shift</span>
     </a>
 @endcan
 

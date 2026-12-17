@@ -15,7 +15,7 @@
                     <label class="field__label" for="to">Sampai</label>
                     <input id="to" name="to" type="date" class="input" value="{{ $to->toDateString() }}">
                 </div>
-                <x-button variant="secondary" type="submit">Terapkan</x-button>
+                <x-button variant="secondary" type="submit">Tampilkan</x-button>
             </form>
         </div>
 
@@ -32,7 +32,7 @@
             <x-card>
                 <p class="stat-label">Omzet periode</p>
                 <p class="stat-value">{{ rupiah($summary['revenue']) }}</p>
-                <p class="caption text-muted">{{ $summary['transaction_count'] }} transaksi selesai · {{ $summary['void_count'] }} void</p>
+                <p class="caption text-muted">{{ $summary['transaction_count'] }} transaksi selesai · {{ $summary['void_count'] }} dibatalkan</p>
             </x-card>
 
             <x-card>
@@ -43,13 +43,13 @@
         </div>
 
         <x-card title="Penjualan harian">
-            <x-table :headers="['Tanggal', ['label' => 'Omzet', 'numeric' => true], ['label' => 'Selesai', 'numeric' => true], ['label' => 'Void', 'numeric' => true], ['label' => 'Kunjungan', 'numeric' => true]]">
+            <x-table :headers="['Tanggal', ['label' => 'Omzet', 'numeric' => true], ['label' => 'Selesai', 'numeric' => true], ['label' => 'Dibatalkan', 'numeric' => true], ['label' => 'Kunjungan', 'numeric' => true]]">
                 @forelse ($summary['sales'] as $row)
                     <tr>
                         <td data-label="Tanggal">{{ tanggal_indonesia($row->date) }}</td>
                         <td data-label="Omzet" class="is-numeric">{{ rupiah($row->revenue) }}</td>
                         <td data-label="Selesai" class="is-numeric">{{ $row->transaction_count }}</td>
-                        <td data-label="Void" class="is-numeric">{{ $row->void_count }}</td>
+                        <td data-label="Dibatalkan" class="is-numeric">{{ $row->void_count }}</td>
                         <td data-label="Kunjungan" class="is-numeric">{{ $row->visit_count }}</td>
                     </tr>
                 @empty
@@ -63,12 +63,12 @@
         </x-card>
 
         <x-card title="Transaksi selesai terbaru">
-            <x-table :headers="['Kode', 'Waktu', 'Pihak', 'Kasir', ['label' => 'Total', 'numeric' => true]]">
+            <x-table :headers="['Kode', 'Waktu', 'Customer', 'Kasir', ['label' => 'Total', 'numeric' => true]]">
                 @forelse ($transactions as $transaction)
                     <tr>
                         <td data-label="Kode">{{ $transaction->code }}</td>
                         <td data-label="Waktu">{{ tanggal_indonesia($transaction->paid_at, 'j M Y H:i') }}</td>
-                        <td data-label="Pihak">{{ $transaction->member?->name ?? $transaction->guest_name ?? '—' }}</td>
+                        <td data-label="Customer">{{ $transaction->member?->name ?? $transaction->guest_name ?? '—' }}</td>
                         <td data-label="Kasir">{{ $transaction->cashier->name }}</td>
                         <td data-label="Total" class="is-numeric">{{ rupiah($transaction->total) }}</td>
                     </tr>

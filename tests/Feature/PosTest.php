@@ -13,6 +13,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class PosTest extends TestCase
@@ -53,7 +54,8 @@ class PosTest extends TestCase
         ]);
 
         $transaction = Transaction::firstOrFail();
-        $response->assertRedirect(route('pos.receipt', $transaction));
+        $response->assertRedirect(route('pos.index'));
+        $response->assertSessionHas('checkout_success', fn ($success) => $success['code'] === $transaction->code);
 
         $this->assertMatchesRegularExpression('/^OXY-\d{8}-\d{4}$/', $transaction->code);
         $this->assertSame(360000, $transaction->subtotal);
@@ -105,14 +107,21 @@ class PosTest extends TestCase
         $this->assertSame(0, $transaction->total);
     }
 
-    public function test_receipt_page_renders_snapshot(): void
+    public function test_payment_uses_confirmation_and_success_modals_without_receipt(): void
     {
         $cashier = User::factory()->cashier()->create();
         CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
         $member = Member::factory()->create();
         $package = Package::factory()->duration()->create(['name' => 'Bulanan', 'price' => 350000]);
 
-        $this->actingAs($cashier)->post('/pos/checkout', [
+        $pos = $this->actingAs($cashier)->get('/pos');
+        $pos->assertOk()
+            ->assertSee('Konfirmasi Pembayaran')
+            ->assertSee('confirm-checkout', false)
+            ->assertDontSee('Cetak struk')
+            ->assertDontSee('/pos/receipt');
+
+        $response = $this->actingAs($cashier)->followingRedirects()->post('/pos/checkout', [
             'member_id' => $member->id,
             'payment_method' => 'cash',
             'items' => [['item_type' => 'package', 'item_id' => $package->id, 'qty' => 1]],
@@ -120,11 +129,60 @@ class PosTest extends TestCase
 
         $transaction = Transaction::firstOrFail();
 
-        $this->actingAs($cashier)->get("/pos/receipt/{$transaction->id}")
-            ->assertOk()
+        $response->assertOk()
+            ->assertSee('Pembayaran Berhasil')
             ->assertSee($transaction->code)
+            ->assertSee('Rp 350.000')
+            ->assertDontSee('Cetak struk');
+
+        $this->assertFalse(Route::has('pos.receipt'));
+    }
+
+    public function test_cashier_can_view_transaction_detail_with_items(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        $member = Member::factory()->create(['name' => 'Member Detail']);
+        $package = Package::factory()->duration()->create(['name' => 'Bulanan', 'price' => 350000]);
+        $product = Product::factory()->create(['name' => 'Air Mineral', 'price' => 5000, 'stock' => 10]);
+
+        $this->actingAs($cashier)->post('/pos/checkout', [
+            'member_id' => $member->id,
+            'payment_method' => 'cash',
+            'items' => [
+                ['item_type' => 'package', 'item_id' => $package->id, 'qty' => 1],
+                ['item_type' => 'product', 'item_id' => $product->id, 'qty' => 2],
+            ],
+        ]);
+
+        $transaction = Transaction::firstOrFail();
+
+        $this->actingAs($cashier)->get('/pos/transactions')
+            ->assertOk()
+            ->assertSee('Detail')
+            ->assertSee(route('pos.transactions.show', $transaction), false);
+
+        $this->actingAs($cashier)->get("/pos/transactions/{$transaction->id}")
+            ->assertOk()
+            ->assertSee('Detail Transaksi')
+            ->assertSee('Pesanan / Item yang Dibeli')
             ->assertSee('Bulanan')
-            ->assertSee('Rp 350.000');
+            ->assertSee('Air Mineral')
+            ->assertSee('Member Detail')
+            ->assertSee('Rp 350.000')
+            ->assertSee('Rp 10.000');
+    }
+
+    public function test_cashier_cannot_view_other_cashier_transaction_detail(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        $otherCashier = User::factory()->cashier()->create();
+        $transaction = Transaction::factory()->create([
+            'cashier_id' => $otherCashier->id,
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($cashier)->get("/pos/transactions/{$transaction->id}")->assertForbidden();
     }
 
     public function test_drop_in_guest_checkout_creates_visit(): void
@@ -274,6 +332,37 @@ class PosTest extends TestCase
         ]);
 
         $this->assertSame(350000, Transaction::firstOrFail()->total);
+    }
+
+    public function test_duplicate_product_lines_cannot_make_stock_negative(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        $product = Product::factory()->create(['stock' => 10]);
+
+        $this->actingAs($cashier)->post('/pos/checkout', [
+            'payment_method' => 'cash',
+            'items' => [
+                ['item_type' => 'product', 'item_id' => $product->id, 'qty' => 6],
+                ['item_type' => 'product', 'item_id' => $product->id, 'qty' => 6],
+            ],
+        ])->assertSessionHasErrors('items');
+
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertSame(10, $product->fresh()->stock);
+    }
+
+    public function test_pos_page_marks_check_in_and_checkout_actions(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        Package::factory()->create();
+        Product::factory()->create();
+
+        $this->actingAs($cashier)->get('/pos')
+            ->assertOk()
+            ->assertSee('data-action="check-in"', false)
+            ->assertSee('data-action="checkout"', false);
     }
 
     private function memberWithDuration(): Member

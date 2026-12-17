@@ -15,7 +15,7 @@ class BackupService
         $filename = 'oxygym-'.now()->format('Ymd-His').'.sql';
         $path = Storage::disk('local')->path('backups/'.$filename);
 
-        $binary = env('DB_DUMP_PATH', 'mysqldump');
+        $binary = config('backup.mysqldump', 'mysqldump');
         $command = [
             $binary,
             '--host='.config('database.connections.mysql.host'),
@@ -25,15 +25,15 @@ class BackupService
             '--skip-comments',
             '--routines',
             '--result-file='.$path,
+            config('database.connections.mysql.database'),
         ];
 
+        $environment = [];
         if (config('database.connections.mysql.password')) {
-            $command[] = '--password='.config('database.connections.mysql.password');
+            $environment['MYSQL_PWD'] = config('database.connections.mysql.password');
         }
 
-        $command[] = config('database.connections.mysql.database');
-
-        $process = new Process($command);
+        $process = new Process($command, null, $environment ?: null);
         $process->setTimeout(600);
         $process->run();
 

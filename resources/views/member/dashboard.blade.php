@@ -16,7 +16,6 @@
                 'active' => 'AKTIF',
                 'expiring' => 'HAMPIR HABIS',
                 'expired' => 'KEDALUWARSA',
-                'frozen' => 'FREEZE',
                 default => 'NONAKTIF',
             };
         @endphp

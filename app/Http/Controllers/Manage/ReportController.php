@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Services\ReportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class ReportController extends Controller
@@ -14,6 +15,8 @@ class ReportController extends Controller
 
     public function index(Request $request): View
     {
+        Gate::authorize('view-reports');
+
         [$start, $end] = $this->reports->bounds($request->string('from')->toString() ?: null, $request->string('to')->toString() ?: null);
 
         return view('manage.reports.index', [
@@ -28,6 +31,8 @@ class ReportController extends Controller
 
     public function export(Request $request)
     {
+        Gate::authorize('view-reports');
+
         $type = $request->string('type')->toString();
 
         abort_unless(in_array($type, ['sales', 'transactions', 'members', 'attendance'], true), 404);

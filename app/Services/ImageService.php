@@ -33,9 +33,13 @@ class ImageService
         }
 
         ob_start();
-        imagewebp($source, null, 80);
+        $encoded = imagewebp($source, null, 80);
         $binary = ob_get_clean();
         imagedestroy($source);
+
+        if (! $encoded || $binary === false || $binary === '') {
+            throw new \RuntimeException('Berkas gambar gagal dikonversi ke WebP.');
+        }
 
         $path = $folder.'/'.Str::random(40).'.webp';
         Storage::disk('public')->put($path, $binary);

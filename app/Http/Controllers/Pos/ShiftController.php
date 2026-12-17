@@ -5,12 +5,35 @@ namespace App\Http\Controllers\Pos;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CloseShiftRequest;
 use App\Http\Requests\OpenShiftRequest;
+use App\Models\CashierShift;
 use App\Services\ShiftService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class ShiftController extends Controller
 {
     public function __construct(private readonly ShiftService $shifts) {}
+
+    public function index(Request $request): View
+    {
+        $this->authorize('viewAny', CashierShift::class);
+
+        $user = $request->user();
+        $showCashier = $user->isManagement();
+
+        $shifts = CashierShift::query()
+            ->with('cashier')
+            ->when(! $showCashier, fn ($query) => $query->where('cashier_id', $user->id))
+            ->latest('opened_at')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('pos.shifts.index', [
+            'shifts' => $shifts,
+            'showCashier' => $showCashier,
+        ]);
+    }
 
     public function open(OpenShiftRequest $request): RedirectResponse
     {

@@ -59,15 +59,6 @@
                             ? max(0, (int) today()->diffInDays($activeMembership->end_date)) . ' hari'
                             : $activeMembership->visits_remaining . ' kunjungan' }}
                     </p>
-
-                    @if ($activeMembership->package->type === App\Enums\PackageType::DURATION)
-                        <div class="cluster" style="margin-top: var(--space-4);">
-                            <form method="POST" action="{{ route('manage.memberships.freeze', $activeMembership) }}">
-                                @csrf
-                                <x-button variant="secondary" type="submit">Freeze</x-button>
-                            </form>
-                        </div>
-                    @endif
                 @else
                     <div class="empty-state">Tidak ada keanggotaan aktif.</div>
                 @endif
@@ -138,6 +129,40 @@
         </div>
 
         <x-card title="Program latihan">
+            @if ($trainers->isNotEmpty())
+                <form method="POST" action="{{ route('manage.programs.store', $member) }}" class="stack"
+                    style="gap: var(--space-3); margin-bottom: var(--space-5);">
+                    @csrf
+                    <input type="hidden" name="member_id" value="{{ $member->id }}">
+                    <div class="grid-2">
+                        <div class="field">
+                            <label class="field__label" for="program-trainer">Personal Trainer</label>
+                            <select id="program-trainer" name="trainer_id" class="input" required>
+                                @foreach ($trainers as $trainer)
+                                    <option value="{{ $trainer->id }}"
+                                        @selected((int) old('trainer_id', $assignment?->id) === $trainer->id)>
+                                        {{ $trainer->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <x-input name="title" label="Judul program" required />
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="program-content">Isi program</label>
+                        <textarea id="program-content" name="content" class="input" rows="3" required></textarea>
+                    </div>
+                    <x-input name="valid_from" label="Berlaku dari (opsional)" type="date" />
+                    <div>
+                        <x-button variant="secondary" type="submit">Simpan program</x-button>
+                    </div>
+                </form>
+            @else
+                <p class="caption text-muted" style="margin-bottom: var(--space-4);">
+                    Tambahkan PT aktif terlebih dahulu agar bisa membuat program latihan.
+                </p>
+            @endif
+
             @forelse ($programs as $program)
                 <div style="padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle);">
                     <p class="h2">{{ $program->title }}</p>
@@ -145,7 +170,40 @@
                         {{ $program->trainer->name ?? '—' }} · {{ $program->valid_from ? tanggal_indonesia($program->valid_from) : 'tanpa batas' }}
                     </p>
                     <p class="body-lg text-secondary" style="margin-top: var(--space-2);">{{ $program->content }}</p>
+                    <div class="cluster" style="margin-top: var(--space-2);">
+                        <x-button variant="ghost" @click="$store.modals.open('manage-edit-program-{{ $program->id }}')">
+                            Ubah
+                        </x-button>
+                        <form method="POST" action="{{ route('manage.programs.destroy', $program) }}">
+                            @csrf
+                            @method('DELETE')
+                            <x-button variant="danger" type="submit">Hapus</x-button>
+                        </form>
+                    </div>
                 </div>
+
+                <x-modal name="manage-edit-program-{{ $program->id }}" title="Ubah program">
+                    <form id="manage-edit-program-form-{{ $program->id }}" method="POST"
+                        action="{{ route('manage.programs.update', $program) }}" class="stack"
+                        style="gap: var(--space-4);">
+                        @csrf
+                        @method('PUT')
+                        <x-input name="title" label="Judul" :value="$program->title" required />
+                        <div class="field">
+                            <label class="field__label" for="manage-edit-program-content-{{ $program->id }}">Isi program</label>
+                            <textarea id="manage-edit-program-content-{{ $program->id }}" name="content" class="input" rows="4"
+                                required>{{ $program->content }}</textarea>
+                        </div>
+                        <x-input name="valid_from" label="Berlaku dari" type="date"
+                            :value="$program->valid_from?->toDateString()" />
+                    </form>
+                    <x-slot:footer>
+                        <x-button variant="secondary"
+                            @click="$store.modals.close('manage-edit-program-{{ $program->id }}')">Batal</x-button>
+                        <x-button variant="primary" type="submit"
+                            form="manage-edit-program-form-{{ $program->id }}">Simpan</x-button>
+                    </x-slot:footer>
+                </x-modal>
             @empty
                 <div class="empty-state">Belum ada program latihan.</div>
             @endforelse
@@ -162,11 +220,9 @@
                             {{ $membership->visits_remaining === null ? '—' : $membership->visits_remaining . ' kunjungan' }}
                         </td>
                         <td data-label="Status">
-                            @if ($membership->status === App\Enums\MembershipStatus::FROZEN)
-                                <x-badge status="frozen" />
-                            @elseif ($membership->status === App\Enums\MembershipStatus::VOID)
+                            @if ($membership->status === App\Enums\MembershipStatus::VOID)
                                 <x-badge status="void" />
-                            @elseif ($membership->end_date->gte(today()))
+                            @elseif ($membership->status === App\Enums\MembershipStatus::ACTIVE && $membership->end_date->gte(today()))
                                 <x-badge status="active" />
                             @else
                                 <x-badge status="expired" />
@@ -220,21 +276,5 @@
             </x-card>
         </div>
 
-        @if ($membershipStatus === 'frozen')
-            @php($frozen = $member->frozenMembership())
-            @if ($frozen)
-                <x-card title="Keanggotaan freeze">
-                    <p class="caption text-secondary">
-                        Freeze sejak {{ tanggal_indonesia($frozen->frozen_at) }}. Saat dilepas, tanggal berakhir
-                        bergeser sebanyak hari freeze.
-                    </p>
-                    <form method="POST" action="{{ route('manage.memberships.unfreeze', $frozen) }}"
-                        style="margin-top: var(--space-4);">
-                        @csrf
-                        <x-button variant="primary" type="submit">Lepas freeze</x-button>
-                    </form>
-                </x-card>
-            @endif
-        @endif
     </div>
 @endsection

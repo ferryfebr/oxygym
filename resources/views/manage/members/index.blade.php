@@ -19,12 +19,15 @@
                     <option value="active" @selected($status === 'active')>Aktif</option>
                     <option value="expiring" @selected($status === 'expiring')>Hampir habis</option>
                     <option value="expired" @selected($status === 'expired')>Kedaluwarsa</option>
-                    <option value="frozen" @selected($status === 'frozen')>Freeze</option>
                     <option value="inactive" @selected($status === 'inactive')>Nonaktif</option>
                 </select>
             </div>
 
-            <x-button variant="secondary" type="submit">Terapkan</x-button>
+            <x-button variant="secondary" type="submit">Terapkan Filter</x-button>
+
+            @if (request()->filled('search') || request()->filled('status'))
+                <x-button variant="ghost" :href="route('manage.members.index')">Reset Filter</x-button>
+            @endif
         </form>
 
         @can('create', App\Models\Member::class)
@@ -33,11 +36,22 @@
     </div>
 
     <div class="cluster" style="margin-bottom: var(--space-4);">
-        <x-badge status="active" label="Aktif {{ $statusCounts['active'] }}" />
-        <x-badge status="expiring" label="Hampir habis {{ $statusCounts['expiring'] }}" />
-        <x-badge status="expired" label="Kedaluwarsa {{ $statusCounts['expired'] }}" />
-        <x-badge status="frozen" label="Freeze {{ $statusCounts['frozen'] }}" />
-        <x-badge status="void" label="Nonaktif {{ $statusCounts['inactive'] }}" />
+        <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'active']) }}"
+            aria-label="Tampilkan member aktif">
+            <x-badge status="active" label="Aktif {{ $statusCounts['active'] }}" />
+        </a>
+        <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'expiring']) }}"
+            aria-label="Tampilkan member hampir habis">
+            <x-badge status="expiring" label="Hampir habis {{ $statusCounts['expiring'] }}" />
+        </a>
+        <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'expired']) }}"
+            aria-label="Tampilkan member kedaluwarsa">
+            <x-badge status="expired" label="Kedaluwarsa {{ $statusCounts['expired'] }}" />
+        </a>
+        <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'inactive']) }}"
+            aria-label="Tampilkan member nonaktif">
+            <x-badge status="void" label="Nonaktif {{ $statusCounts['inactive'] }}" />
+        </a>
     </div>
 
     <x-table :headers="['Kode', 'Nama', 'HP', 'Status', 'Bergabung', ['label' => 'Aksi', 'numeric' => true]]">
@@ -65,7 +79,7 @@
                         @endcan
                         @can('delete', $member)
                             <x-button variant="danger" @click="$store.modals.open('delete-member-{{ $member->id }}')">
-                                Nonaktifkan
+                                Hapus dari daftar
                             </x-button>
                         @endcan
                     </div>
@@ -84,10 +98,11 @@
 
     @foreach ($members as $member)
         @can('delete', $member)
-            <x-confirm-delete name="delete-member-{{ $member->id }}" title="Nonaktifkan {{ $member->name }}?"
-                :action="route('manage.members.destroy', $member)" label="Nonaktifkan">
+            <x-confirm-delete name="delete-member-{{ $member->id }}" title="Hapus {{ $member->name }} dari daftar member?"
+                :action="route('manage.members.destroy', $member)" label="Hapus dari daftar">
                 <p class="caption text-secondary">
-                    Member dinonaktifkan (soft delete). Riwayat keanggotaan dan transaksi tetap tersimpan.
+                    Member akan dihapus dari daftar aktif. Riwayat keanggotaan, pembayaran, dan kunjungan tetap
+                    tersimpan dan tidak ikut terhapus.
                 </p>
             </x-confirm-delete>
         @endcan

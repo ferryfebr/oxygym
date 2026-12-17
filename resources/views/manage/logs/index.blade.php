@@ -22,7 +22,7 @@
             </div>
         </div>
 
-        <x-button variant="secondary" type="submit">Terapkan</x-button>
+        <x-button variant="secondary" type="submit">Terapkan Filter</x-button>
     </form>
 
     <x-table :headers="['Waktu', 'Aktor', 'Kategori', 'Aksi', 'Subjek', 'IP']">

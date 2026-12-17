@@ -26,7 +26,7 @@
                         <p class="h2">{{ $session->member->name }}</p>
                         <p class="caption text-muted">{{ tanggal_indonesia($session->starts_at, 'j M Y H:i') }}</p>
                     </div>
-                    <x-badge status="frozen" label="TERJADWAL" />
+                    <x-badge status="info" label="TERJADWAL" />
                 </div>
             @empty
                 <div class="empty-state">Belum ada sesi terjadwal.</div>
@@ -34,10 +34,20 @@
         </x-card>
 
         <x-card title="Member binaan">
-            <x-table :headers="['Nama', 'Kode', 'Status', ['label' => 'Aksi', 'numeric' => true]]">
+            <form method="GET" action="{{ route('trainer.dashboard') }}" class="page-toolbar" style="margin-bottom: var(--space-4);">
+                <div class="field" style="flex: 1;">
+                    <label class="field__label" for="member-search">Cari member binaan (nama atau HP)</label>
+                    <input id="member-search" name="q" type="search" class="input" value="{{ $search }}"
+                        placeholder="Nama atau nomor HP">
+                </div>
+                <x-button variant="secondary" type="submit">Cari</x-button>
+            </form>
+
+            <x-table :headers="['Nama', 'HP', 'Kode', 'Status', ['label' => 'Aksi', 'numeric' => true]]">
                 @forelse ($members as $member)
                     <tr>
                         <td data-label="Nama">{{ $member->name }}</td>
+                        <td data-label="HP">{{ $member->phone }}</td>
                         <td data-label="Kode">{{ $member->member_code }}</td>
                         <td data-label="Status"><x-badge :status="$member->membership_status" /></td>
                         <td data-label="Aksi" class="is-numeric">
@@ -46,7 +56,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="4">
+                        <td colspan="5">
                             <div class="empty-state">Belum ada member yang ditugaskan.</div>
                         </td>
                     </tr>

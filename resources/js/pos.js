@@ -9,10 +9,32 @@ Alpine.data('posCart', (initial) => ({
     results: [],
     searching: false,
     discount: 0,
+    discountInput: '',
     paymentMethod: 'cash',
     guestName: '',
     guestPhone: '',
     note: '',
+
+    init() {
+        this.discountInput = this.formatRupiah(this.discount);
+    },
+
+    formatRupiah(value) {
+        const digits = String(value ?? '')
+            .replace(/\D+/g, '')
+            .replace(/^0+(?=\d)/, '');
+
+        return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+    },
+
+    updateDiscount(value) {
+        const digits = String(value ?? '')
+            .replace(/\D+/g, '')
+            .replace(/^0+(?=\d)/, '');
+
+        this.discount = Number(digits) || 0;
+        this.discountInput = this.formatRupiah(digits);
+    },
 
     get subtotal() {
         return this.items.reduce((total, item) => total + item.price * item.qty, 0);
@@ -34,7 +56,15 @@ Alpine.data('posCart', (initial) => ({
         const existing = this.items.find((item) => item.type === type && item.id === entity.id);
 
         if (existing) {
+            if (existing.max_stock !== null && existing.qty >= existing.max_stock) {
+                return;
+            }
+
             existing.qty += 1;
+            return;
+        }
+
+        if (type === 'product' && entity.stock !== undefined && entity.stock < 1) {
             return;
         }
 
@@ -96,7 +126,6 @@ Alpine.data('posCart', (initial) => ({
             active: 'AKTIF',
             expiring: 'HAMPIR HABIS',
             expired: 'KEDALUWARSA',
-            frozen: 'FREEZE',
             inactive: 'NONAKTIF',
         }[status] ?? 'NONAKTIF';
     },
@@ -106,7 +135,6 @@ Alpine.data('posCart', (initial) => ({
             active: 'badge--success',
             expiring: 'badge--warning',
             expired: 'badge--danger',
-            frozen: 'badge--info',
         }[status] ?? 'badge--void';
     },
 }));

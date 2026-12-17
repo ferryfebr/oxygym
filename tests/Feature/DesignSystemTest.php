@@ -20,6 +20,43 @@ class DesignSystemTest extends TestCase
         $this->assertStringContainsString('--danger: #E5675F;', $tokens);
     }
 
+    public function test_brand_logo_files_are_present(): void
+    {
+        foreach (['logo-full.svg', 'logo-mark.svg', 'logo-wordmark.svg', 'logo-full.png', 'logo-mark.png'] as $file) {
+            $this->assertFileExists(public_path('brand/'.$file));
+        }
+    }
+
+    public function test_rupiah_input_component_formats_value_and_keeps_raw_hidden_value(): void
+    {
+        $html = Blade::render('<x-input-rupiah name="price" label="Harga" :value="100000" required />');
+
+        $this->assertStringContainsString('value="100.000"', $html);
+        $this->assertStringContainsString('data-rupiah-input', $html);
+        $this->assertStringContainsString('type="hidden" name="price" value="100000"', $html);
+    }
+
+    public function test_pos_sidebar_is_second_after_dashboard(): void
+    {
+        $this->withoutVite();
+        $owner = User::factory()->owner()->create(['must_change_password' => false]);
+
+        $html = $this->actingAs($owner)->get('/manage/dashboard')->assertOk()->getContent();
+
+        $dashboard = strpos($html, '<span class="nav-label">Dasbor</span>');
+        $pos = strpos($html, '<span class="nav-label">POS</span>');
+        $transaction = strpos($html, '<span class="nav-label">Transaksi</span>');
+        $pt = strpos($html, '<span class="nav-label">PT</span>');
+
+        $this->assertNotFalse($dashboard);
+        $this->assertNotFalse($pos);
+        $this->assertNotFalse($transaction);
+        $this->assertNotFalse($pt);
+        $this->assertLessThan($pos, $dashboard);
+        $this->assertLessThan($transaction, $pos);
+        $this->assertLessThan($pt, $transaction);
+    }
+
     public function test_button_component_renders_variants(): void
     {
         $html = Blade::render('<x-button variant="primary">Simpan</x-button>');

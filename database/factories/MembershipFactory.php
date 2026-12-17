@@ -53,16 +53,6 @@ class MembershipFactory extends Factory
         return $this->quota(0);
     }
 
-    public function frozen(): static
-    {
-        return $this->state(fn () => [
-            'package_id' => Package::factory()->duration(),
-            'status' => MembershipStatus::FROZEN,
-            'frozen_at' => today(),
-            'visits_remaining' => null,
-        ]);
-    }
-
     public function expired(): static
     {
         return $this->state(fn () => [

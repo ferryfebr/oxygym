@@ -1,6 +1,7 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
 import './pos';
+import './rupiah';
 
 Alpine.store('modals', {
     opened: [],

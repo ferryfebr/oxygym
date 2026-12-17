@@ -27,7 +27,7 @@ class MemberController extends Controller
 
         $members = Member::query()
             ->search($search)
-            ->when($status && in_array($status, ['active', 'expiring', 'expired', 'frozen', 'inactive'], true),
+            ->when($status && in_array($status, ['active', 'expiring', 'expired', 'inactive'], true),
                 fn ($query) => $query->{$status}())
             ->latest('joined_at')
             ->paginate(15)
@@ -40,7 +40,6 @@ class MemberController extends Controller
                 'active' => Member::active()->count(),
                 'expiring' => Member::expiring()->count(),
                 'expired' => Member::expired()->count(),
-                'frozen' => Member::frozen()->count(),
                 'inactive' => Member::inactive()->count(),
             ],
         ]);
@@ -114,9 +113,9 @@ class MemberController extends Controller
         $data = $request->validated();
         $old = $member->only(['name', 'phone', 'birth_date', 'user_id', 'joined_at']);
         $photo = $request->file('photo');
+        $oldPhoto = $member->photo_path;
 
         if ($photo) {
-            $this->images->delete($member->photo_path);
             $member->photo_path = $this->images->store($photo);
         }
 
@@ -128,6 +127,10 @@ class MemberController extends Controller
             'note' => $data['note'] ?? null,
             'joined_at' => $data['joined_at'],
         ])->save();
+
+        if ($photo && $oldPhoto) {
+            $this->images->delete($oldPhoto);
+        }
 
         (new ActivityLogger)->log('activity', 'member.updated', $member, $old, $member->only([
             'name', 'phone', 'birth_date', 'user_id', 'joined_at',
@@ -150,7 +153,7 @@ class MemberController extends Controller
             'member_code', 'name', 'phone',
         ]), ['reason' => $reason]);
 
-        return redirect()->route('manage.members.index')->with('status', 'Member dinonaktifkan.');
+        return redirect()->route('manage.members.index')->with('status', 'Member dihapus dari daftar.');
     }
 
     private function portalUsers(?Member $current = null)

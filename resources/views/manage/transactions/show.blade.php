@@ -5,8 +5,7 @@
 
 @section('page-actions')
     <div class="cluster">
-        <x-button variant="secondary" :href="route('pos.receipt', $transaction)">Lihat struk</x-button>
-        <x-button variant="ghost" :href="route('manage.transactions.index')">Kembali</x-button>
+        <x-button variant="secondary" :href="route('manage.transactions.index')">Kembali</x-button>
     </div>
 @endsection
 
@@ -21,7 +20,7 @@
                     <p class="body-lg">{{ $transaction->cashier->name }}</p>
                 </div>
                 <div class="stack" style="gap: var(--space-1);">
-                    <p class="caption text-muted">Pihak</p>
+                    <p class="caption text-muted">Customer</p>
                     <p class="body-lg">{{ $transaction->member?->name ?? $transaction->guest_name ?? '—' }}</p>
                     <p class="caption text-muted">Metode bayar</p>
                     <p class="body-lg">{{ $transaction->payment_method->label() }}</p>
@@ -34,7 +33,7 @@
                 @else
                     <x-badge status="void" />
                     <span class="caption text-secondary">
-                        {{ $transaction->void_reason }} — {{ $transaction->voidedBy?->name }}
+                        Alasan pembatalan: {{ $transaction->void_reason }} — oleh {{ $transaction->voidedBy?->name }}
                     </span>
                 @endif
             </div>
@@ -52,16 +51,16 @@
                 @endforeach
             </x-table>
 
-            <div class="receipt__totals">
-                <div class="receipt__total-row">
+            <div class="transaction-totals">
+                <div class="transaction-total-row">
                     <span class="text-secondary">Subtotal</span>
                     <span class="num">{{ rupiah($transaction->subtotal) }}</span>
                 </div>
-                <div class="receipt__total-row">
+                <div class="transaction-total-row">
                     <span class="text-secondary">Diskon</span>
                     <span class="num">−{{ rupiah($transaction->discount) }}</span>
                 </div>
-                <div class="receipt__total-row receipt__grand">
+                <div class="transaction-total-row transaction-grand">
                     <span>TOTAL</span>
                     <span class="num">{{ rupiah($transaction->total) }}</span>
                 </div>
@@ -72,17 +71,17 @@
             @if ($transaction->status === App\Enums\TransactionStatus::PAID)
                 <x-card title="Koreksi">
                     <p class="caption text-secondary">
-                        Transaksi tidak bisa diedit. Jika salah, void dengan alasan wajib; data sebelum dan sesudah dicatat.
+                        Transaksi tidak bisa diedit. Jika salah, batalkan transaksi dengan alasan wajib; data sebelum dan sesudah dicatat.
                     </p>
                     <x-button variant="danger" style="margin-top: var(--space-4);"
-                        @click="$store.modals.open('void-detail-{{ $transaction->id }}')">Void transaksi</x-button>
+                        @click="$store.modals.open('void-detail-{{ $transaction->id }}')">Batalkan transaksi</x-button>
                 </x-card>
 
                 <x-confirm-delete name="void-detail-{{ $transaction->id }}"
-                    title="Void transaksi {{ $transaction->code }}?"
-                    :action="route('pos.transactions.void', $transaction)" method="POST" label="Void transaksi">
+                    title="Batalkan transaksi {{ $transaction->code }}?"
+                    :action="route('pos.transactions.void', $transaction)" method="POST" label="Batalkan transaksi">
                     <p class="caption text-secondary">
-                        Keanggotaan dari transaksi ini menjadi void dan stok produk dikembalikan.
+                        Keanggotaan dari transaksi ini akan dibatalkan dan stok produk dikembalikan.
                     </p>
                 </x-confirm-delete>
             @endif

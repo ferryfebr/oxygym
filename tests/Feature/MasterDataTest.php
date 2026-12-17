@@ -68,18 +68,13 @@ class MasterDataTest extends TestCase
         $expired = Member::factory()->create();
         Membership::factory()->state(['member_id' => $expired->id])->expired()->create();
 
-        $frozen = Member::factory()->create();
-        Membership::factory()->state(['member_id' => $frozen->id])->frozen()->create();
-
         $this->assertSame('active', $active->membership_status);
         $this->assertSame('expiring', $expiring->membership_status);
         $this->assertSame('expired', $expired->membership_status);
-        $this->assertSame('frozen', $frozen->membership_status);
 
         $this->assertTrue(Member::active()->pluck('id')->contains($active->id));
         $this->assertTrue(Member::expiring()->pluck('id')->contains($expiring->id));
         $this->assertTrue(Member::expired()->pluck('id')->contains($expired->id));
-        $this->assertTrue(Member::frozen()->pluck('id')->contains($frozen->id));
     }
 
     public function test_member_profile_shows_membership_payment_and_visit_history(): void
@@ -106,6 +101,42 @@ class MasterDataTest extends TestCase
             ->assertSee('Kunjungan terakhir');
     }
 
+    public function test_history_pages_survive_soft_deleted_package_and_cashier(): void
+    {
+        $owner = $this->owner();
+        $cashier = User::factory()->cashier()->create(['name' => 'Kasir Lama']);
+        $member = Member::factory()->create();
+        $package = Package::factory()->create(['name' => 'Paket Lama']);
+        $membership = Membership::factory()->state([
+            'member_id' => $member->id,
+            'package_id' => $package->id,
+        ])->create();
+        $transaction = Transaction::factory()->create([
+            'code' => 'OXY-20261212-0888',
+            'member_id' => $member->id,
+            'cashier_id' => $cashier->id,
+        ]);
+        Visit::factory()->create([
+            'member_id' => $member->id,
+            'membership_id' => $membership->id,
+            'transaction_id' => $transaction->id,
+            'cashier_id' => $cashier->id,
+        ]);
+
+        $package->delete();
+        $cashier->delete();
+
+        $this->actingAs($owner)->get("/manage/members/{$member->id}")
+            ->assertOk()
+            ->assertSee('Paket Lama')
+            ->assertSee('OXY-20261212-0888');
+
+        $this->actingAs($owner)->get("/manage/transactions/{$transaction->id}")
+            ->assertOk()
+            ->assertSee('Kasir Lama')
+            ->assertSee('OXY-20261212-0888');
+    }
+
     public function test_member_list_filter_by_status(): void
     {
         $owner = $this->owner();
@@ -113,13 +144,33 @@ class MasterDataTest extends TestCase
         $active = Member::factory()->create(['name' => 'Anggota Aktif']);
         Membership::factory()->state(['member_id' => $active->id])->create();
 
-        $frozen = Member::factory()->create(['name' => 'Anggota Freeze']);
-        Membership::factory()->state(['member_id' => $frozen->id])->frozen()->create();
+        $expired = Member::factory()->create(['name' => 'Anggota Kedaluwarsa']);
+        Membership::factory()->state(['member_id' => $expired->id])->expired()->create();
 
-        $this->actingAs($owner)->get('/manage/members?status=frozen')
+        $this->actingAs($owner)->get('/manage/members?status=expired')
             ->assertOk()
-            ->assertSee('Anggota Freeze')
-            ->assertDontSee('Anggota Aktif');
+            ->assertSee('Anggota Kedaluwarsa')
+            ->assertDontSee('Anggota Aktif')
+            ->assertDontSee('Freeze');
+    }
+
+    public function test_freeze_feature_is_removed_from_member_management(): void
+    {
+        $owner = $this->owner();
+        $member = Member::factory()->create();
+        $membership = Membership::factory()->state(['member_id' => $member->id])->create();
+
+        $this->actingAs($owner)->get('/manage/members')
+            ->assertOk()
+            ->assertDontSee('Freeze');
+
+        $this->actingAs($owner)->get("/manage/members/{$member->id}")
+            ->assertOk()
+            ->assertDontSee('Freeze')
+            ->assertDontSee('Lepas freeze');
+
+        $this->actingAs($owner)->post("/manage/memberships/{$membership->id}/freeze")->assertNotFound();
+        $this->actingAs($owner)->post("/manage/memberships/{$membership->id}/unfreeze")->assertNotFound();
     }
 
     public function test_member_soft_delete_requires_reason(): void

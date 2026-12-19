@@ -6,17 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateRetentionSettingRequest;
 use App\Models\RetentionSetting;
 use App\Services\ActivityLogger;
+use App\Services\StorageMonitor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class RetentionSettingController extends Controller
 {
-    public function index(): View
+    public function index(StorageMonitor $monitor): View
     {
         $this->authorize('viewAny', RetentionSetting::class);
 
         return view('admin.retention.index', [
             'settings' => RetentionSetting::orderBy('category')->get(),
+            'hostingUsage' => $monitor->hostingUsage(),
+            'monitor' => $monitor,
         ]);
     }
 

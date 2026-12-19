@@ -3,20 +3,19 @@
 namespace App\Http\Controllers\Manage;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\StoreMemberRequest;
 use App\Http\Requests\UpdateMemberRequest;
 use App\Models\Member;
 use App\Models\Trainer;
-use App\Models\User;
+use App\Models\Visit;
 use App\Services\ActivityLogger;
-use App\Services\ImageService;
+use App\Services\MemberAccountService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class MemberController extends Controller
 {
-    public function __construct(private readonly ImageService $images) {}
+    public function __construct(private readonly MemberAccountService $accounts) {}
 
     public function index(Request $request): View
     {
@@ -26,9 +25,11 @@ class MemberController extends Controller
         $search = $request->string('search')->toString();
 
         $members = Member::query()
+            ->withExists(['visits as is_training_today' => fn ($query) => $query->currentlyActive()])
             ->search($search)
-            ->when($status && in_array($status, ['active', 'expiring', 'expired', 'inactive'], true),
+            ->when($status && in_array($status, ['active', 'expiring', 'expired'], true),
                 fn ($query) => $query->{$status}())
+            ->orderByDesc('is_training_today')
             ->latest('joined_at')
             ->paginate(15)
             ->withQueryString();
@@ -36,63 +37,64 @@ class MemberController extends Controller
         return view('manage.members.index', [
             'members' => $members,
             'status' => $status,
+            'activeTodayIds' => Visit::query()
+                ->currentlyActive()
+                ->pluck('member_id')
+                ->unique()
+                ->all(),
             'statusCounts' => [
                 'active' => Member::active()->count(),
                 'expiring' => Member::expiring()->count(),
                 'expired' => Member::expired()->count(),
-                'inactive' => Member::inactive()->count(),
             ],
         ]);
-    }
-
-    public function create(): View
-    {
-        $this->authorize('create', Member::class);
-
-        return view('manage.members.form', [
-            'member' => new Member(['joined_at' => today()]),
-            'portalUsers' => $this->portalUsers(),
-        ]);
-    }
-
-    public function store(StoreMemberRequest $request): RedirectResponse
-    {
-        $data = $request->validated();
-        $photo = $request->file('photo');
-
-        $member = Member::create([
-            'user_id' => $data['user_id'] ?? null,
-            'member_code' => Member::nextMemberCode(),
-            'name' => $data['name'],
-            'phone' => $data['phone'],
-            'birth_date' => $data['birth_date'] ?? null,
-            'photo_path' => $photo ? $this->images->store($photo) : null,
-            'note' => $data['note'] ?? null,
-            'joined_at' => $data['joined_at'],
-        ]);
-
-        (new ActivityLogger)->log('activity', 'member.created', $member, null, $member->only([
-            'member_code', 'name', 'phone', 'joined_at',
-        ]));
-
-        return redirect()->route('manage.members.show', $member)->with('status', 'Member berhasil ditambahkan.');
     }
 
     public function show(Member $member): View
     {
         $this->authorize('view', $member);
 
+        $monthStart = today()->startOfMonth()->subMonths(11);
+        $visitsByMonth = $member->visits()
+            ->where('checked_in_at', '>=', $monthStart)
+            ->get(['checked_in_at'])
+            ->groupBy(fn (Visit $visit) => $visit->checked_in_at->format('Y-m'))
+            ->map->count();
+        $trainingsByMonth = $member->ptSessions()
+            ->where('starts_at', '>=', $monthStart)
+            ->get(['starts_at'])
+            ->groupBy(fn ($session) => $session->starts_at->format('Y-m'))
+            ->map->count();
+        $monthlyActivity = collect(range(11, 0))->map(function (int $offset) use ($visitsByMonth, $trainingsByMonth) {
+            $month = today()->startOfMonth()->subMonths($offset);
+            $key = $month->format('Y-m');
+            $visits = (int) ($visitsByMonth[$key] ?? 0);
+            $trainings = (int) ($trainingsByMonth[$key] ?? 0);
+
+            return (object) [
+                'month' => $month,
+                'visits' => $visits,
+                'pt_sessions' => $trainings,
+                'total' => $visits + $trainings,
+            ];
+        });
+
         return view('manage.members.show', [
             'member' => $member,
+            'portalUser' => $member->user,
             'membershipStatus' => $member->membership_status,
+            'tier' => $member->tier(),
+            'tierLabel' => $member->tierLabel(),
             'activeMembership' => $member->activeMembership(),
+            'activePtMembership' => $member->activePtMembership(),
+            'todayVisit' => $member->visits()->currentlyActive()->latest('checked_in_at')->first(),
             'memberships' => $member->memberships()->with('package')->latest('end_date')->get(),
             'transactions' => $member->transactions()->where('status', 'paid')->latest('paid_at')->limit(20)->get(),
             'visits' => $member->visits()->latest('checked_in_at')->limit(20)->get(),
+            'ptSessions' => $member->ptSessions()->with('trainer')->latest('starts_at')->limit(20)->get(),
             'assignment' => $member->trainers()->whereNull('member_trainer.ended_at')->first(),
             'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(),
-            'measurements' => $member->bodyMeasurements()->latest('measured_at')->limit(12)->get(),
-            'programs' => $member->workoutPrograms()->with('trainer')->latest()->get(),
+            'monthlyActivity' => $monthlyActivity,
         ]);
     }
 
@@ -102,7 +104,7 @@ class MemberController extends Controller
 
         return view('manage.members.form', [
             'member' => $member,
-            'portalUsers' => $this->portalUsers($member),
+            'portalUser' => $member->user,
         ]);
     }
 
@@ -111,30 +113,52 @@ class MemberController extends Controller
         $this->authorize('update', $member);
 
         $data = $request->validated();
-        $old = $member->only(['name', 'phone', 'birth_date', 'user_id', 'joined_at']);
-        $photo = $request->file('photo');
-        $oldPhoto = $member->photo_path;
-
-        if ($photo) {
-            $member->photo_path = $this->images->store($photo);
-        }
+        $old = $member->only(['name', 'phone', 'user_id', 'joined_at']);
 
         $member->fill([
-            'user_id' => $data['user_id'] ?? null,
             'name' => $data['name'],
             'phone' => $data['phone'],
-            'birth_date' => $data['birth_date'] ?? null,
             'note' => $data['note'] ?? null,
             'joined_at' => $data['joined_at'],
         ])->save();
 
-        if ($photo && $oldPhoto) {
-            $this->images->delete($oldPhoto);
-        }
-
         (new ActivityLogger)->log('activity', 'member.updated', $member, $old, $member->only([
-            'name', 'phone', 'birth_date', 'user_id', 'joined_at',
+            'name', 'phone', 'user_id', 'joined_at',
         ]));
+
+        $portalUser = $member->user;
+
+        if ($request->user()->isOwner()) {
+            $username = $data['username'] ?? null;
+            $password = $data['password'] ?? null;
+
+            if ($portalUser) {
+                $oldUsername = $portalUser->username;
+                $credentialsChanged = $this->accounts->updateForMember($member, $portalUser, $username, $password);
+
+                if ($credentialsChanged) {
+                    (new ActivityLogger)->log('activity', 'member.account_updated', $member, [
+                        'username' => $oldUsername,
+                    ], [
+                        'username' => $portalUser->username,
+                        'password_changed' => ! empty($password),
+                    ]);
+                }
+            } elseif ($username !== null && ! empty($password)) {
+                $createdUser = $this->accounts->createForMember($member, $username, $password);
+
+                if (($request->session()->get('member_account_pending.member_id')) === $member->id) {
+                    $request->session()->forget('member_account_pending');
+                }
+
+                (new ActivityLogger)->log('activity', 'member.account_created', $member, null, [
+                    'username' => $createdUser->username,
+                    'member_id' => $member->id,
+                ]);
+            }
+        } elseif ($portalUser && $portalUser->name !== $member->name) {
+            $portalUser->update(['name' => $member->name]);
+        }
 
         return redirect()->route('manage.members.show', $member)->with('status', 'Member diperbarui.');
     }
@@ -154,19 +178,5 @@ class MemberController extends Controller
         ]), ['reason' => $reason]);
 
         return redirect()->route('manage.members.index')->with('status', 'Member dihapus dari daftar.');
-    }
-
-    private function portalUsers(?Member $current = null)
-    {
-        $usedUserIds = Member::query()
-            ->whereNotNull('user_id')
-            ->when($current?->user_id, fn ($query) => $query->where('id', '!=', $current->id))
-            ->pluck('user_id');
-
-        return User::query()
-            ->where('role', 'member')
-            ->whereNotIn('id', $usedUserIds)
-            ->orderBy('name')
-            ->get();
     }
 }

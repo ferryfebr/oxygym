@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('summaries:daily')->dailyAt('00:10');
 Schedule::command('retention:prune')->dailyAt('02:00');
 Schedule::command('backup:database')->weeklyOn(0, '03:00');
+Schedule::command('visits:auto-checkout')->dailyAt('23:00');

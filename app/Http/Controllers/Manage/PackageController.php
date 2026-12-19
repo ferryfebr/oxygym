@@ -19,7 +19,10 @@ class PackageController extends Controller
         $this->authorize('viewAny', Package::class);
 
         return view('manage.packages.index', [
-            'packages' => Package::orderBy('type')->orderBy('price')->paginate(15),
+            'packages' => Package::where('type', '!=', PackageType::PT_SESSION)
+                ->orderBy('type')
+                ->orderBy('price')
+                ->paginate(15),
         ]);
     }
 
@@ -44,6 +47,7 @@ class PackageController extends Controller
     public function edit(Package $package): View
     {
         $this->authorize('update', $package);
+        abort_if($package->type === PackageType::PT_SESSION, 404);
 
         return view('manage.packages.form', ['package' => $package]);
     }
@@ -51,6 +55,7 @@ class PackageController extends Controller
     public function update(UpdatePackageRequest $request, Package $package): RedirectResponse
     {
         $this->authorize('update', $package);
+        abort_if($package->type === PackageType::PT_SESSION, 404);
 
         $old = $package->only(['name', 'type', 'duration_days', 'visit_quota', 'valid_days', 'price', 'is_active']);
         $package->update($this->payload($request));
@@ -65,6 +70,7 @@ class PackageController extends Controller
     public function destroy(Request $request, Package $package): RedirectResponse
     {
         $this->authorize('delete', $package);
+        abort_if($package->type === PackageType::PT_SESSION, 404);
 
         $reason = $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
         $package->delete();

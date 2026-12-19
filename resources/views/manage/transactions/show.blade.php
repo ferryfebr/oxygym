@@ -39,6 +39,25 @@
             </div>
         </x-card>
 
+        @if (config('features.backdate_enabled'))
+            <x-card title="Ubah tanggal transaksi (fitur sementara)">
+                <form method="POST" action="{{ route('manage.transactions.update-date', $transaction) }}" class="cluster"
+                    style="align-items: flex-end;">
+                    @csrf
+                    @method('PUT')
+                    <div class="field">
+                        <label class="field__label" for="paid_at">Tanggal transaksi</label>
+                        <input id="paid_at" name="paid_at" type="date" class="input"
+                            value="{{ $transaction->paid_at?->toDateString() }}" max="{{ today()->toDateString() }}" required>
+                    </div>
+                    <x-button variant="secondary" type="submit">Simpan tanggal</x-button>
+                </form>
+                <p class="caption text-muted" style="margin-top: var(--space-3);">
+                    Fitur sementara untuk input data lama. Jam transaksi tetap mengikuti data sebelumnya.
+                </p>
+            </x-card>
+        @endif
+
         <x-card title="Item">
             <x-table :headers="['Item', ['label' => 'Harga', 'numeric' => true], ['label' => 'Qty', 'numeric' => true], ['label' => 'Total', 'numeric' => true]]">
                 @foreach ($transaction->items as $item)
@@ -71,7 +90,7 @@
             @if ($transaction->status === App\Enums\TransactionStatus::PAID)
                 <x-card title="Koreksi">
                     <p class="caption text-secondary">
-                        Transaksi tidak bisa diedit. Jika salah, batalkan transaksi dengan alasan wajib; data sebelum dan sesudah dicatat.
+                        Item dan total transaksi tidak bisa diedit. Jika salah, batalkan transaksi dengan alasan wajib; data sebelum dan sesudah dicatat.
                     </p>
                     <x-button variant="danger" style="margin-top: var(--space-4);"
                         @click="$store.modals.open('void-detail-{{ $transaction->id }}')">Batalkan transaksi</x-button>

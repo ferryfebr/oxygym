@@ -3,9 +3,9 @@
 namespace Tests\Feature;
 
 use App\Enums\MembershipStatus;
+use App\Enums\PackageType;
 use App\Enums\PtSessionStatus;
 use App\Models\Announcement;
-use App\Models\BodyMeasurement;
 use App\Models\Member;
 use App\Models\Membership;
 use App\Models\MemberTrainer;
@@ -14,8 +14,8 @@ use App\Models\Promo;
 use App\Models\PtSession;
 use App\Models\Trainer;
 use App\Models\User;
-use App\Models\WorkoutProgram;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class PtAndPortalTest extends TestCase
@@ -70,18 +70,17 @@ class PtAndPortalTest extends TestCase
         $this->actingAs($trainerUser)->get("/trainer/members/{$unbound->id}")->assertNotFound();
     }
 
-    public function test_pt_session_overlap_is_rejected_and_done_decrements_quota_once(): void
+    public function test_trainer_logs_training_today_and_quota_decrements_once(): void
     {
         $trainerUser = User::factory()->trainer()->create();
         $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
-        $member = Member::factory()->create();
+        $member = Member::factory()->create(['name' => 'Member Latihan']);
         MemberTrainer::create([
             'member_id' => $member->id,
             'trainer_id' => $trainer->id,
             'started_at' => today(),
         ]);
-
-        $package = Package::factory()->ptSession()->create();
+        $package = Package::factory()->ptSession(8)->create();
         $membership = Membership::create([
             'member_id' => $member->id,
             'package_id' => $package->id,
@@ -91,102 +90,258 @@ class PtAndPortalTest extends TestCase
             'status' => MembershipStatus::ACTIVE,
         ]);
 
-        $start = today()->addDay()->setTime(9, 0);
-        $end = today()->addDay()->setTime(10, 0);
-
         $this->actingAs($trainerUser)->post('/trainer/sessions', [
             'member_id' => $member->id,
-            'starts_at' => $start->format('Y-m-d H:i:s'),
-            'ends_at' => $end->format('Y-m-d H:i:s'),
+            'start_time' => '09:00',
+            'end_time' => '10:00',
         ])->assertRedirect();
 
         $session = PtSession::firstOrFail();
+        $this->assertSame(PtSessionStatus::DONE, $session->status);
         $this->assertSame($membership->id, $session->membership_id);
+        $this->assertSame(today()->toDateString().' 09:00', $session->starts_at->format('Y-m-d H:i'));
+        $this->assertSame(7, $membership->fresh()->visits_remaining);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'pt_session.logged']);
 
         $this->actingAs($trainerUser)->post('/trainer/sessions', [
             'member_id' => $member->id,
-            'starts_at' => $start->copy()->addMinutes(30)->format('Y-m-d H:i:s'),
-            'ends_at' => $end->copy()->addMinutes(30)->format('Y-m-d H:i:s'),
-        ])->assertSessionHasErrors('starts_at');
-
-        $this->actingAs($trainerUser)->post("/trainer/sessions/{$session->id}/done")->assertRedirect();
+            'start_time' => '09:30',
+            'end_time' => '10:30',
+        ])->assertSessionHasErrors('start_time');
         $this->assertSame(7, $membership->fresh()->visits_remaining);
-        $this->assertSame(PtSessionStatus::DONE, $session->fresh()->status);
+        $this->assertSame(1, PtSession::count());
 
-        $this->actingAs($trainerUser)->post("/trainer/sessions/{$session->id}/done")->assertForbidden();
-        $this->assertSame(7, $membership->fresh()->visits_remaining);
+        $this->actingAs($trainerUser)->post('/trainer/sessions', [
+            'member_id' => $member->id,
+            'start_time' => '10:30',
+            'end_time' => '11:30',
+        ])->assertRedirect();
+        $this->assertSame(6, $membership->fresh()->visits_remaining);
     }
 
-    public function test_trainer_manages_program_and_measurement_for_bound_member(): void
+    public function test_trainer_cannot_log_training_without_quota_or_for_unbound_member(): void
     {
         $trainerUser = User::factory()->trainer()->create();
         $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
-        $member = Member::factory()->create();
+        $bound = Member::factory()->create();
+        $unbound = Member::factory()->create();
+        MemberTrainer::create([
+            'member_id' => $bound->id,
+            'trainer_id' => $trainer->id,
+            'started_at' => today(),
+        ]);
+
+        $this->actingAs($trainerUser)->post('/trainer/sessions', [
+            'member_id' => $bound->id,
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+        ])->assertSessionHasErrors('start_time');
+
+        $this->actingAs($trainerUser)->post('/trainer/sessions', [
+            'member_id' => $unbound->id,
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('pt_sessions', 0);
+    }
+
+    public function test_member_portal_shows_pt_quota_and_whatsapp_without_payment_history(): void
+    {
+        $trainerUser = User::factory()->trainer()->create();
+        $trainer = Trainer::factory()->state([
+            'user_id' => $trainerUser->id,
+            'name' => 'PT Ramah',
+            'phone' => '081234567890',
+        ])->create();
         $memberUser = User::factory()->member()->create();
-        $member->update(['user_id' => $memberUser->id]);
+        $member = Member::factory()->create([
+            'user_id' => $memberUser->id,
+            'name' => 'Member WA',
+            'phone' => '081298765432',
+        ]);
         MemberTrainer::create([
             'member_id' => $member->id,
             'trainer_id' => $trainer->id,
             'started_at' => today(),
         ]);
-
-        $this->actingAs($trainerUser)->post("/trainer/members/{$member->id}/programs", [
-            'title' => 'Program Dasar',
-            'content' => 'Latihan kaki dan punggung.',
-            'valid_from' => today()->toDateString(),
-        ])->assertRedirect();
-
-        $this->actingAs($trainerUser)->post("/trainer/members/{$member->id}/measurements", [
-            'measured_at' => today()->toDateString(),
-            'weight_kg' => 72.5,
-            'body_fat_pct' => 18.2,
-            'waist_cm' => 82,
-        ])->assertRedirect();
-
-        WorkoutProgram::create([
+        $gymPackage = Package::factory()->duration(30)->create();
+        Membership::factory()->state([
             'member_id' => $member->id,
-            'trainer_id' => $trainer->id,
-            'title' => 'Program Kedua',
-            'content' => 'Kardio.',
+            'package_id' => $gymPackage->id,
+        ])->create();
+        $ptPackage = Package::factory()->ptSession(8)->create();
+        Membership::create([
+            'member_id' => $member->id,
+            'package_id' => $ptPackage->id,
+            'start_date' => today(),
+            'end_date' => today()->addDays(60),
+            'visits_remaining' => 8,
+            'status' => MembershipStatus::ACTIVE,
         ]);
-
-        $this->assertTrue($member->workoutPrograms()->where('title', 'Program Dasar')->exists());
-        $this->assertDatabaseHas('body_measurements', ['member_id' => $member->id, 'weight_kg' => 72.5]);
+        PtSession::factory()->state([
+            'trainer_id' => $trainer->id,
+            'member_id' => $member->id,
+            'starts_at' => today()->subDay()->setTime(9, 0),
+            'ends_at' => today()->subDay()->setTime(10, 0),
+            'status' => PtSessionStatus::DONE,
+        ])->create();
 
         $this->actingAs($memberUser)->get('/member/dashboard')
             ->assertOk()
-            ->assertSee('Program Dasar')
-            ->assertSee('Grafik progres')
-            ->assertSee('chart__line-fat');
+            ->assertSee('Sisa kuota pertemuan dengan PT')
+            ->assertSee('8 sesi')
+            ->assertSee('PT Ramah')
+            ->assertSee('wa.me/6281234567890', false)
+            ->assertSee('Riwayat latihan')
+            ->assertSee('Riwayat latihan PT')
+            ->assertSee('Check-in Sekarang')
+            ->assertDontSee('Riwayat pembayaran')
+            ->assertDontSee('Program latihan')
+            ->assertDontSee('Grafik progres');
+
+        $this->actingAs($trainerUser)->get('/trainer/dashboard')
+            ->assertOk()
+            ->assertSee('Input latihan hari ini')
+            ->assertSee('Latihan hari ini')
+            ->assertSee('wa.me/6281298765432', false);
+
+        $this->actingAs($trainerUser)->get("/trainer/members/{$member->id}")
+            ->assertOk()
+            ->assertSee('Kuota sesi PT')
+            ->assertSee('8 sesi')
+            ->assertSee('wa.me/6281298765432', false);
+
+        $this->actingAs($trainerUser)->get('/trainer/sessions')
+            ->assertOk()
+            ->assertSee('Kalender latihan PT')
+            ->assertSee('Input latihan hari ini');
     }
 
-    public function test_owner_can_manage_member_workout_programs(): void
+    public function test_owner_can_manage_pt_packages_crud_per_trainer(): void
     {
         $owner = User::factory()->owner()->create(['must_change_password' => false]);
-        $trainer = Trainer::factory()->create(['name' => 'PT Owner']);
-        $member = Member::factory()->create();
+        $trainer = Trainer::factory()->create(['name' => 'PT Spesial']);
+        $cashier = User::factory()->cashier()->create();
 
-        $this->actingAs($owner)->post("/manage/members/{$member->id}/programs", [
+        $this->actingAs($owner)->get('/manage/trainers')
+            ->assertOk()
+            ->assertSee('PT Spesial')
+            ->assertSee('Paket & harga PT PT Spesial')
+            ->assertSee('Tambah paket PT');
+
+        $this->actingAs($cashier)->post("/manage/trainers/{$trainer->id}/pt-packages", [
+            'name' => 'Tidak Boleh',
+            'visit_quota' => 1,
+            'valid_days' => 30,
+            'price' => 100000,
+        ])->assertForbidden();
+
+        $this->actingAs($owner)->post("/manage/trainers/{$trainer->id}/pt-packages", [
+            'name' => 'Paket PT 5 Sesi',
+            'visit_quota' => 5,
+            'valid_days' => 30,
+            'price' => 750000,
+            'is_active' => '1',
+        ])->assertRedirect();
+
+        $package = Package::where('name', 'Paket PT 5 Sesi')->firstOrFail();
+        $this->assertSame(PackageType::PT_SESSION, $package->type);
+        $this->assertSame($trainer->id, $package->trainer_id);
+        $this->assertSame(750000, $package->price);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'pt_package.created']);
+
+        $this->actingAs($owner)->put("/manage/pt-packages/{$package->id}", [
+            'name' => 'Paket PT 10 Sesi',
+            'visit_quota' => 10,
+            'valid_days' => 60,
+            'price' => 1200000,
+            'is_active' => '1',
+        ])->assertRedirect();
+
+        $package->refresh();
+        $this->assertSame('Paket PT 10 Sesi', $package->name);
+        $this->assertSame(10, $package->visit_quota);
+        $this->assertSame(1200000, $package->price);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'pt_package.updated']);
+
+        $this->actingAs($owner)->delete("/manage/pt-packages/{$package->id}", ['reason' => 'Tidak dijual lagi'])
+            ->assertRedirect();
+        $this->assertSoftDeleted('packages', ['id' => $package->id]);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'pt_package.deleted']);
+    }
+
+    public function test_owner_trainer_page_lists_trainers_packages_and_activity_calendar_per_trainer(): void
+    {
+        $owner = User::factory()->owner()->create(['must_change_password' => false]);
+        $trainerUser = User::factory()->trainer()->create(['name' => 'Akun PT Satu']);
+        $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id, 'name' => 'PT Satu'])->create();
+        $otherTrainerUser = User::factory()->trainer()->create(['name' => 'Akun PT Dua']);
+        $otherTrainer = Trainer::factory()->state(['user_id' => $otherTrainerUser->id, 'name' => 'PT Dua'])->create();
+        $member = Member::factory()->create(['name' => 'Member Diajar PT Satu']);
+        $otherMember = Member::factory()->create(['name' => 'Member Diajar PT Dua']);
+        MemberTrainer::create([
+            'member_id' => $member->id,
             'trainer_id' => $trainer->id,
-            'title' => 'Program Owner',
-            'content' => 'Latihan kekuatan.',
-            'valid_from' => today()->toDateString(),
-        ])->assertRedirect();
+            'started_at' => today(),
+        ]);
+        MemberTrainer::create([
+            'member_id' => $otherMember->id,
+            'trainer_id' => $otherTrainer->id,
+            'started_at' => today(),
+        ]);
+        $package = Package::factory()->ptSession(8)->create();
+        $membership = Membership::create([
+            'member_id' => $member->id,
+            'package_id' => $package->id,
+            'start_date' => today(),
+            'end_date' => today()->addDays(60),
+            'visits_remaining' => 8,
+            'status' => MembershipStatus::ACTIVE,
+        ]);
+        PtSession::factory()->state([
+            'trainer_id' => $trainer->id,
+            'member_id' => $member->id,
+            'membership_id' => $membership->id,
+            'starts_at' => today()->setTime(8, 0),
+            'ends_at' => today()->setTime(9, 0),
+            'status' => PtSessionStatus::DONE,
+        ])->create();
+        PtSession::factory()->state([
+            'trainer_id' => $otherTrainer->id,
+            'member_id' => $otherMember->id,
+            'membership_id' => null,
+            'starts_at' => today()->setTime(10, 0),
+            'ends_at' => today()->setTime(11, 0),
+            'status' => PtSessionStatus::DONE,
+        ])->create();
 
-        $program = WorkoutProgram::where('title', 'Program Owner')->firstOrFail();
-        $this->assertSame($member->id, $program->member_id);
-        $this->assertSame($trainer->id, $program->trainer_id);
+        $this->actingAs($owner)->get('/manage/trainers')
+            ->assertOk()
+            ->assertSee('x-data="{ packagesOpen: false }"', false)
+            ->assertSee('Paket PT (0)')
+            ->assertSee('PT Satu')
+            ->assertSee('PT Dua')
+            ->assertSee('Paket & harga PT PT Satu')
+            ->assertSee('Paket & harga PT PT Dua')
+            ->assertSee('Tambah paket PT')
+            ->assertSee('Aktivitas');
 
-        $this->actingAs($owner)->put("/manage/programs/{$program->id}", [
-            'title' => 'Program Owner Diperbarui',
-            'content' => 'Latihan kekuatan dan kardio.',
-        ])->assertRedirect();
+        $this->actingAs($owner)->get('/manage/trainers?activity='.$trainer->id)
+            ->assertOk()
+            ->assertSee('Aktivitas PT Satu')
+            ->assertSee('Kalender latihan PT')
+            ->assertSee('Member Diajar PT Satu')
+            ->assertSee('08:00–09:00')
+            ->assertDontSee('Member Diajar PT Dua')
+            ->assertSee('modal--wide', false)
+            ->assertSee('activityCalendar', false);
 
-        $this->assertSame('Program Owner Diperbarui', $program->fresh()->title);
-
-        $this->actingAs($owner)->delete("/manage/programs/{$program->id}")->assertRedirect();
-        $this->assertDatabaseMissing('workout_programs', ['id' => $program->id]);
-        $this->assertDatabaseHas('activity_logs', ['action' => 'workout_program.deleted']);
+        $this->actingAs($owner)
+            ->get('/manage/trainers?activity='.$trainer->id.'&month='.today()->format('Y-m').'&fragment=1')
+            ->assertOk()
+            ->assertSee('Member Diajar PT Satu')
+            ->assertDontSee('Tambah PT');
     }
 
     public function test_trainer_can_search_bound_members_by_name_or_phone(): void
@@ -217,16 +372,33 @@ class PtAndPortalTest extends TestCase
             ->assertDontSee('Budi Binaan');
     }
 
-    public function test_unbound_trainer_cannot_manage_member_program(): void
+    public function test_removed_program_measurement_and_old_pt_scheduling_routes_are_gone(): void
     {
-        $trainerUser = User::factory()->trainer()->create();
-        Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
-        $member = Member::factory()->create();
-
-        $this->actingAs($trainerUser)->post("/trainer/members/{$member->id}/programs", [
-            'title' => 'Tidak boleh',
-            'content' => 'Tes.',
-        ])->assertNotFound();
+        foreach ([
+            'trainer.programs.store',
+            'trainer.measurements.store',
+            'manage.programs.store',
+            'manage.programs.update',
+            'manage.programs.destroy',
+            'manage.members.measurements.store',
+            'trainer.sessions.batch',
+            'trainer.sessions.update',
+            'trainer.sessions.cancel',
+            'trainer.sessions.done',
+            'manage.pt-sessions.store',
+            'manage.pt-sessions.batch',
+            'manage.pt-sessions.update',
+            'manage.pt-sessions.cancel',
+            'manage.pt-sessions.done',
+            'member.sessions.reschedule',
+            'pos.check-in',
+            'manage.trainers.show',
+            'manage.trainers.create',
+            'manage.trainers.edit',
+            'manage.pt-sessions.index',
+        ] as $routeName) {
+            $this->assertFalse(Route::has($routeName), "Route {$routeName} seharusnya sudah dihapus.");
+        }
     }
 
     public function test_member_portal_only_shows_active_promos_and_own_data(): void
@@ -266,14 +438,8 @@ class PtAndPortalTest extends TestCase
             ->assertSee('Pengumuman Aktif')
             ->assertDontSee('Member Rahasia');
 
-        BodyMeasurement::create([
-            'member_id' => $other->id,
-            'measured_at' => today(),
-            'weight_kg' => 99,
-            'recorded_by' => User::factory()->owner()->create()->id,
-        ]);
-
-        $this->actingAs($memberUser)->get('/member/dashboard')->assertDontSee('99.00');
+        $this->assertSame(2, Member::count() + 0);
+        $this->assertNotNull($other);
     }
 
     public function test_reports_page_and_csv_export_are_safe(): void

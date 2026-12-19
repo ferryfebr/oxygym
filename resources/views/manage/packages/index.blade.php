@@ -5,7 +5,7 @@
 
 @section('content')
     <div class="page-toolbar">
-        <p class="caption text-muted">Paket nonaktif tidak muncul di POS.</p>
+        <p class="caption text-muted">Paket gym nonaktif tidak muncul di POS. Paket & harga PT dikelola dari detail masing-masing PT.</p>
         @can('create', App\Models\Package::class)
             <x-button variant="primary" :href="route('manage.packages.create')">Tambah paket</x-button>
         @endcan

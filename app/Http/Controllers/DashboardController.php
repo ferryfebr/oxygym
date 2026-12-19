@@ -39,7 +39,8 @@ class DashboardController extends Controller
         }
 
         return redirect()->to(match ($user->role) {
-            Role::SUPER_ADMIN, Role::OWNER => route('manage.dashboard'),
+            Role::SUPER_ADMIN => route('admin.owners.index'),
+            Role::OWNER => route('manage.dashboard'),
             Role::CASHIER => route('pos.index'),
             Role::TRAINER => route('trainer.dashboard'),
             Role::MEMBER => route('member.dashboard'),

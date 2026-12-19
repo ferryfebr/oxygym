@@ -5,6 +5,35 @@
 
 @section('content')
     <div class="stack">
+        <x-card title="Kuota hosting">
+            <div class="hosting-usage">
+                <div class="grid-2">
+                    <div>
+                        <p class="stat-label">Kuota hosting</p>
+                        <p class="stat-value">{{ (int) $hostingUsage['quota_mb'] }} MB</p>
+                    </div>
+                    <div>
+                        <p class="stat-label">Terpakai</p>
+                        <p class="stat-value">{{ number_format($hostingUsage['used_bytes'] / 1048576, 1, ',', '.') }} MB</p>
+                        <p class="caption text-muted">
+                            {{ number_format($hostingUsage['percent'], 1, ',', '.') }}% dari kuota ·
+                            sisa {{ $monitor->human($hostingUsage['free_bytes']) }}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="hosting-usage__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                    aria-valuenow="{{ $hostingUsage['percent'] }}" aria-label="Pemakaian kuota hosting">
+                    <span style="width: {{ $hostingUsage['percent'] }}%"></span>
+                </div>
+
+                <p class="caption text-muted">
+                    Database {{ $monitor->human($hostingUsage['database_bytes']) }} ·
+                    Penyimpanan {{ $monitor->human($hostingUsage['storage_bytes']) }}
+                </p>
+            </div>
+        </x-card>
+
         <x-card title="Kebijakan retensi">
             <p class="caption text-muted" style="margin-bottom: var(--space-4);">
                 Member, PT, dan transaksi tidak pernah ditimpa. Transaksi lama diarsipkan lebih dulu sebelum dihapus.

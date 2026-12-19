@@ -17,9 +17,18 @@ class CheckInService
     /**
      * @return array{visit: Visit, membership: Membership, quota_used: bool}
      */
-    public function checkIn(Member $member, User $cashier): array
+    public function checkIn(Member $member, ?User $actor = null): array
     {
-        return DB::transaction(function () use ($member, $cashier) {
+        return DB::transaction(function () use ($member, $actor) {
+            $alreadyToday = Visit::query()
+                ->where('member_id', $member->id)
+                ->whereDate('checked_in_at', today())
+                ->exists();
+
+            if ($alreadyToday) {
+                throw new \DomainException('Anda sudah check-in hari ini.');
+            }
+
             $memberships = $member->memberships()
                 ->where('status', MembershipStatus::ACTIVE)
                 ->whereDate('start_date', '<=', today())
@@ -40,14 +49,9 @@ class CheckInService
                 throw new \DomainException('Tidak ada paket aktif. Tawarkan pembelian paket di POS.');
             }
 
-            $alreadyToday = Visit::query()
-                ->where('member_id', $member->id)
-                ->whereDate('checked_in_at', today())
-                ->exists();
-
             $quotaUsed = false;
 
-            if (! $alreadyToday && ! $duration && $visitPack) {
+            if (! $duration && $visitPack) {
                 $visitPack->decrement('visits_remaining');
                 $quotaUsed = true;
             }
@@ -55,15 +59,16 @@ class CheckInService
             $visit = Visit::create([
                 'member_id' => $member->id,
                 'membership_id' => $membership->id,
-                'cashier_id' => $cashier->id,
+                'cashier_id' => null,
                 'checked_in_at' => now(),
+                'checked_out_at' => null,
             ]);
 
             $this->logger->log('activity', 'visit.checked_in', $visit, null, [
                 'member_id' => $member->id,
                 'membership_id' => $membership->id,
                 'quota_used' => $quotaUsed,
-            ]);
+            ], $actor);
 
             return ['visit' => $visit, 'membership' => $membership, 'quota_used' => $quotaUsed];
         });

@@ -56,4 +56,9 @@ class Trainer extends Model
     {
         return $this->hasMany(WorkoutProgram::class);
     }
+
+    public function ptPackages(): HasMany
+    {
+        return $this->hasMany(Package::class);
+    }
 }

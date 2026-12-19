@@ -21,117 +21,51 @@
                         <span class="caption text-secondary">{{ $active->package->name }}</span>
                     @endif
                 </div>
+                @if ($member->phone)
+                    <div style="margin-top: var(--space-4);">
+                        <a class="btn btn--secondary btn--wa" href="{{ whatsapp_url($member->phone) }}" target="_blank"
+                            rel="noopener noreferrer" aria-label="Hubungi {{ $member->name }} via WhatsApp">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-4-.9L3 21l1.9-4.9A8.4 8.4 0 1 1 21 11.5Z" />
+                                <path d="M8.5 10.5c.5 2.5 2.5 4.5 5 5l1.2-1.2-2-1-.8.8a5.5 5.5 0 0 1-2.5-2.5l.8-.8-1-2-1.2 1.2Z" />
+                            </svg>
+                            WhatsApp {{ $member->phone }}
+                        </a>
+                    </div>
+                @endif
             </x-card>
 
-            <x-card title="Sesi terakhir">
-                <x-table :headers="['Waktu', 'Status']">
-                    @forelse ($sessions as $session)
-                        <tr>
-                            <td data-label="Waktu">{{ tanggal_indonesia($session->starts_at, 'j M Y H:i') }}</td>
-                            <td data-label="Status">{{ strtoupper($session->status->value) }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="2">
-                                <div class="empty-state">Belum ada sesi.</div>
-                            </td>
-                        </tr>
-                    @endforelse
-                </x-table>
+            <x-card title="Kuota sesi PT">
+                @if ($activePtMembership)
+                    <p class="stat-label">{{ $activePtMembership->package->name }}</p>
+                    <p class="stat-value num">{{ $activePtMembership->visits_remaining }} sesi</p>
+                    <p class="caption text-muted">
+                        Berlaku sampai {{ tanggal_indonesia($activePtMembership->end_date) }}
+                    </p>
+                @else
+                    <div class="empty-state">Tidak ada paket sesi PT aktif.</div>
+                @endif
             </x-card>
         </div>
 
-        @include('partials.progress-chart')
-
-        <div class="grid-2">
-            <x-card title="Program latihan">
-                <form method="POST" action="{{ route('trainer.programs.store', $member) }}" class="stack"
-                    style="gap: var(--space-3); margin-bottom: var(--space-4);">
-                    @csrf
-                    <x-input name="title" label="Judul program" required />
-                    <div class="field">
-                        <label class="field__label" for="content">Isi program</label>
-                        <textarea id="content" name="content" class="input" rows="4" required></textarea>
-                    </div>
-                    <x-input name="valid_from" label="Berlaku dari (opsional)" type="date" />
-                    <x-button variant="secondary" type="submit">Simpan program</x-button>
-                </form>
-
-                @forelse ($programs as $program)
-                    <div style="padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle);">
-                        <p class="h2">{{ $program->title }}</p>
-                        <p class="caption text-muted">
-                            {{ $program->valid_from ? tanggal_indonesia($program->valid_from) : 'tanpa batas' }}
-                        </p>
-                        <p class="body-lg text-secondary" style="margin-top: var(--space-2);">{{ $program->content }}</p>
-                        <div class="table-actions" style="margin-top: var(--space-2);">
-                            <x-button variant="ghost" @click="$store.modals.open('edit-program-{{ $program->id }}')">
-                                Ubah
-                            </x-button>
-                            <form method="POST" action="{{ route('trainer.programs.destroy', $program) }}">
-                                @csrf
-                                @method('DELETE')
-                                <x-button variant="danger" type="submit">Hapus</x-button>
-                            </form>
-                        </div>
-                    </div>
-
-                    <x-modal name="edit-program-{{ $program->id }}" title="Ubah program">
-                        <form id="edit-program-form-{{ $program->id }}" method="POST"
-                            action="{{ route('trainer.programs.update', $program) }}" class="stack"
-                            style="gap: var(--space-4);">
-                            @csrf
-                            @method('PUT')
-                            <x-input name="title" label="Judul" :value="$program->title" required />
-                            <div class="field">
-                                <label class="field__label" for="edit-content-{{ $program->id }}">Isi program</label>
-                                <textarea id="edit-content-{{ $program->id }}" name="content" class="input" rows="4" required>{{ $program->content }}</textarea>
-                            </div>
-                            <x-input name="valid_from" label="Berlaku dari" type="date"
-                                :value="$program->valid_from?->toDateString()" />
-                        </form>
-                        <x-slot:footer>
-                            <x-button variant="secondary"
-                                @click="$store.modals.close('edit-program-{{ $program->id }}')">Batal</x-button>
-                            <x-button variant="primary" type="submit"
-                                form="edit-program-form-{{ $program->id }}">Simpan</x-button>
-                        </x-slot:footer>
-                    </x-modal>
+        <x-card title="Riwayat latihan member">
+            <x-table :headers="['Waktu', 'Durasi']">
+                @forelse ($sessions as $session)
+                    <tr>
+                        <td data-label="Waktu">{{ tanggal_indonesia($session->starts_at, 'j M Y H:i') }}</td>
+                        <td data-label="Durasi" class="is-numeric">
+                            {{ (int) $session->starts_at->diffInMinutes($session->ends_at) }} menit
+                        </td>
+                    </tr>
                 @empty
-                    <div class="empty-state">Belum ada program latihan.</div>
+                    <tr>
+                        <td colspan="2">
+                            <div class="empty-state">Belum ada catatan latihan.</div>
+                        </td>
+                    </tr>
                 @endforelse
-            </x-card>
-
-            <x-card title="Data tubuh">
-                <form method="POST" action="{{ route('trainer.measurements.store', $member) }}" class="stack"
-                    style="gap: var(--space-3); margin-bottom: var(--space-4);">
-                    @csrf
-                    <x-input name="measured_at" label="Tanggal ukur" type="date" :value="today()->toDateString()"
-                        required />
-                    <div class="grid-2">
-                        <x-input name="weight_kg" label="Berat (kg)" type="number" step="0.01" min="1" />
-                        <x-input name="body_fat_pct" label="Lemak (%)" type="number" step="0.1" min="0" />
-                        <x-input name="waist_cm" label="Pinggang (cm)" type="number" step="0.1" min="1" />
-                    </div>
-                    <x-button variant="secondary" type="submit">Simpan ukuran</x-button>
-                </form>
-
-                <x-table :headers="['Tanggal', ['label' => 'Berat', 'numeric' => true], ['label' => 'Lemak', 'numeric' => true]]">
-                    @forelse ($measurements as $measurement)
-                        <tr>
-                            <td data-label="Tanggal">{{ tanggal_indonesia($measurement->measured_at) }}</td>
-                            <td data-label="Berat" class="is-numeric">{{ $measurement->weight_kg ?? '—' }}</td>
-                            <td data-label="Lemak" class="is-numeric">{{ $measurement->body_fat_pct ?? '—' }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="3">
-                                <div class="empty-state">Belum ada data tubuh.</div>
-                            </td>
-                        </tr>
-                    @endforelse
-                </x-table>
-            </x-card>
-        </div>
+            </x-table>
+        </x-card>
     </div>
 @endsection

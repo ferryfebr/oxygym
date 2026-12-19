@@ -20,7 +20,7 @@ class TransactionController extends Controller
         $isCashier = $user->role === Role::CASHIER;
 
         $transactions = Transaction::query()
-            ->with(['member', 'cashier', 'visits'])
+            ->with(['member', 'cashier'])
             ->when($isCashier, fn ($query) => $query
                 ->where('cashier_id', $user->id)
                 ->whereDate('paid_at', today()))

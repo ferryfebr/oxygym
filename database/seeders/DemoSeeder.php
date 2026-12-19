@@ -9,8 +9,8 @@ use App\Enums\PtSessionStatus;
 use App\Enums\Role;
 use App\Enums\TransactionStatus;
 use App\Models\Announcement;
-use App\Models\BodyMeasurement;
 use App\Models\Member;
+use App\Models\Membership;
 use App\Models\MemberTrainer;
 use App\Models\Package;
 use App\Models\Product;
@@ -20,7 +20,6 @@ use App\Models\Trainer;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Visit;
-use App\Models\WorkoutProgram;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +38,17 @@ class DemoSeeder extends Seeder
         $members = $this->scenarioMembers($packages);
         $this->assignTrainer($members['Dengan PT']);
 
-        Member::factory()->count(60)->create();
+        foreach (range(1, 60) as $index) {
+            $member = Member::factory()->create();
+            $expired = $index % 3 === 0;
+
+            Membership::factory()->state([
+                'member_id' => $member->id,
+                'package_id' => $packages['Bulanan']->id,
+                'start_date' => $expired ? today()->subDays(45) : today()->subDays(10),
+                'end_date' => $expired ? today()->subDays(15) : today()->addDays(20),
+            ])->create();
+        }
 
         $this->content();
         $this->guestDropIns($packages['Kunjungan Harian'], $members['Aktif Bulanan']);
@@ -62,6 +71,7 @@ class DemoSeeder extends Seeder
                 ['email' => $email],
                 [
                     'name' => $name,
+                    'username' => explode('@', $email)[0],
                     'password' => 'password',
                     'role' => $role,
                     'is_active' => true,
@@ -93,7 +103,6 @@ class DemoSeeder extends Seeder
             '3 Bulan' => [PackageType::DURATION, 90, null, null, 900000],
             'Tahunan' => [PackageType::DURATION, 365, null, null, 3000000],
             'Paket 10 Kunjungan' => [PackageType::VISIT_PACK, null, 10, 60, 250000],
-            'Sesi PT 8x' => [PackageType::PT_SESSION, null, 8, 60, 800000],
         ];
 
         $packages = [];
@@ -108,6 +117,38 @@ class DemoSeeder extends Seeder
                 'price' => $price,
                 'is_active' => true,
             ]);
+        }
+
+        $trainers = Trainer::orderBy('id')->get();
+
+        foreach ($trainers as $index => $trainer) {
+            $singlePrice = 150000 + ($index * 25000);
+            $packPrice = 1200000 + ($index * 200000);
+
+            $single = Package::create([
+                'name' => 'Paket PT 1 Sesi',
+                'type' => PackageType::PT_SESSION,
+                'trainer_id' => $trainer->id,
+                'visit_quota' => 1,
+                'valid_days' => 30,
+                'price' => $singlePrice,
+                'is_active' => true,
+            ]);
+
+            $pack = Package::create([
+                'name' => 'Paket PT 10 Sesi',
+                'type' => PackageType::PT_SESSION,
+                'trainer_id' => $trainer->id,
+                'visit_quota' => 10,
+                'valid_days' => 60,
+                'price' => $packPrice,
+                'is_active' => true,
+            ]);
+
+            if ($index === 0) {
+                $packages['PT Single'] = $single;
+                $packages['PT Pack'] = $pack;
+            }
         }
 
         return $packages;
@@ -190,34 +231,23 @@ class DemoSeeder extends Seeder
         $members['Perpanjang Awal'] = $make('Perpanjang Awal', '081200000010');
         $duration($members['Perpanjang Awal'], 'Bulanan', today()->subDays(25), today()->addDays(5));
 
-        $members['Tanpa Paket'] = $make('Tanpa Paket', '081200000011');
-
         $members['Dengan PT'] = $make('Dengan PT', '081200000012');
         $duration($members['Dengan PT'], 'Bulanan', today()->subDays(10), today()->addDays(20));
-        $quota($members['Dengan PT'], 'Sesi PT 8x', 6, today()->subDays(10), today()->addDays(50));
+        $quota($members['Dengan PT'], 'PT Pack', 6, today()->subDays(10), today()->addDays(50));
 
         $members['Tanpa PT'] = $make('Tanpa PT', '081200000013');
         $duration($members['Tanpa PT'], 'Bulanan', today()->subDays(10), today()->addDays(20));
 
-        $members['Dengan Data Tubuh'] = $make('Dengan Data Tubuh', '081200000014');
-        $duration($members['Dengan Data Tubuh'], 'Bulanan', today()->subDays(20), today()->addDays(10));
+        $members['Member Gold'] = $make('Member Gold', '081200000014');
+        $duration($members['Member Gold'], '3 Bulan', today()->subDays(20), today()->addDays(70));
 
-        $owner = User::where('role', Role::OWNER)->firstOrFail();
+        $members['Member Platinum'] = $make('Member Platinum', '081200000015');
+        $duration($members['Member Platinum'], 'Tahunan', today()->subDays(30), today()->addDays(335));
 
-        foreach (range(0, 5) as $index) {
-            BodyMeasurement::create([
-                'member_id' => $members['Dengan Data Tubuh']->id,
-                'measured_at' => today()->subDays(90 - ($index * 15)),
-                'weight_kg' => 80 - $index,
-                'body_fat_pct' => 22 - ($index * 0.5),
-                'waist_cm' => 90 - $index,
-                'recorded_by' => $owner->id,
-            ]);
-        }
-
-        foreach (['Aktif Bulanan', 'Dengan PT', 'Dengan Data Tubuh'] as $index => $name) {
+        foreach (['Aktif Bulanan', 'Dengan PT', 'Member Gold', 'Member Platinum', 'Kedaluwarsa'] as $index => $name) {
             $user = User::create([
                 'name' => $members[$name]->name,
+                'username' => 'member'.($index + 1),
                 'email' => 'member'.($index + 1).'@oxygym.test',
                 'password' => 'password',
                 'role' => Role::MEMBER,
@@ -240,14 +270,6 @@ class DemoSeeder extends Seeder
             'started_at' => today()->subMonth(),
         ]);
 
-        WorkoutProgram::create([
-            'member_id' => $member->id,
-            'trainer_id' => $trainer->id,
-            'title' => 'Program Kekuatan 4 Minggu',
-            'content' => 'Senin: squat dan bench press 3x8. Rabu: deadlift dan rowing 3x8. Jumat: overhead press dan pull up 3x8.',
-            'valid_from' => today(),
-        ]);
-
         $membership = $member->memberships()
             ->whereHas('package', fn ($query) => $query->where('type', PackageType::PT_SESSION))
             ->where('visits_remaining', '>', 0)
@@ -257,10 +279,10 @@ class DemoSeeder extends Seeder
             'trainer_id' => $trainer->id,
             'member_id' => $member->id,
             'membership_id' => $membership?->id,
-            'starts_at' => today()->addDays(2)->setTime(9, 0),
-            'ends_at' => today()->addDays(2)->setTime(10, 0),
-            'status' => PtSessionStatus::SCHEDULED,
-            'notes' => 'Teknik dasar squat.',
+            'starts_at' => today()->setTime(8, 0),
+            'ends_at' => today()->setTime(9, 0),
+            'status' => PtSessionStatus::DONE,
+            'notes' => null,
         ]);
 
         PtSession::create([
@@ -270,7 +292,7 @@ class DemoSeeder extends Seeder
             'starts_at' => today()->subDays(7)->setTime(9, 0),
             'ends_at' => today()->subDays(7)->setTime(10, 0),
             'status' => PtSessionStatus::DONE,
-            'notes' => 'Evaluasi gerakan.',
+            'notes' => null,
         ]);
     }
 
@@ -315,6 +337,7 @@ class DemoSeeder extends Seeder
                 'transaction_id' => $transaction->id,
                 'cashier_id' => $cashier->id,
                 'checked_in_at' => today()->subDays(2)->setTime(9 + $index, 0),
+                'checked_out_at' => today()->subDays(2)->setTime(23, 0),
             ]);
         }
 
@@ -458,12 +481,13 @@ class DemoSeeder extends Seeder
 
         $visits = [];
         for ($i = 0; $i < 3000; $i++) {
-            $date = today()->subDays(random_int(0, 547))->setTime(random_int(7, 21), random_int(0, 59));
+            $date = today()->subDays(random_int(1, 547))->setTime(random_int(7, 21), random_int(0, 59));
             $visits[] = [
                 'member_id' => $memberIds[array_rand($memberIds->all())],
                 'membership_id' => null,
                 'cashier_id' => $cashierIds[array_rand($cashierIds->all())],
                 'checked_in_at' => $date,
+                'checked_out_at' => $date->copy()->setTime(23, 0),
                 'created_at' => $date,
                 'updated_at' => $date,
             ];

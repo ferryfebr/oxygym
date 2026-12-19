@@ -22,6 +22,7 @@
                         <label for="type" class="field__label">Jenis paket</label>
                         <select id="type" name="type" class="input" x-model="type" required>
                             @foreach (App\Enums\PackageType::cases() as $packageType)
+                                @continue($packageType === App\Enums\PackageType::PT_SESSION)
                                 <option value="{{ $packageType->value }}">
                                     {{ $packageType->label() }}
                                 </option>

@@ -12,6 +12,12 @@ class CheckoutRequest extends FormRequest
     {
         return [
             'member_id' => ['nullable', 'integer', Rule::exists('members', 'id')->whereNull('deleted_at')],
+            'trainer_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('trainers', 'id')->whereNull('deleted_at')->where('is_active', true),
+            ],
+            'transaction_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'guest_name' => ['nullable', 'string', 'max:100'],
             'guest_phone' => ['nullable', 'string', 'max:20'],
             'payment_method' => ['required', Rule::enum(PaymentMethod::class)],

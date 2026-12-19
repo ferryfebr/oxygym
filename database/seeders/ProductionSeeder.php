@@ -44,6 +44,7 @@ class ProductionSeeder extends Seeder
             ['email' => $email],
             [
                 'name' => $name,
+                'username' => User::normalizeUsername(explode('@', $email)[0]),
                 'password' => $password,
                 'role' => $role,
                 'is_active' => true,

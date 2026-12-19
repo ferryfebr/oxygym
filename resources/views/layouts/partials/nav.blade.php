@@ -1,3 +1,26 @@
+@if (auth()->user()->isSuperAdmin())
+    <a class="nav-item @if (request()->routeIs('admin.owners.*')) is-active @endif"
+        href="{{ route('admin.owners.index') }}">
+        <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.5" />
+                <path d="M3 16c0-2.5 2.7-4 6-4s6 1.5 6 4" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+        </span>
+        <span class="nav-label">Akun Owner</span>
+    </a>
+
+    <a class="nav-item @if (request()->routeIs('admin.retention.*')) is-active @endif"
+        href="{{ route('admin.retention.index') }}">
+        <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M9 2v4M4.5 5.5l2.8 2.8M3 9h4M4.5 12.5l2.8-2.8M9 16v-4M13.5 12.5l-2.8-2.8M15 9h-4M13.5 5.5L10.7 8.3"
+                    stroke="currentColor" stroke-width="1.2" />
+            </svg>
+        </span>
+        <span class="nav-label">Retensi</span>
+    </a>
+@else
 <a class="nav-item @if (request()->routeIs('manage.dashboard', 'dashboard', 'trainer.dashboard', 'member.dashboard')) is-active @endif"
     href="{{ route('dashboard') }}">
     <span class="nav-icon">
@@ -44,17 +67,17 @@
     </a>
 @endcan
 
-@can('viewAny', App\Models\PtSession::class)
-    <a class="nav-item @if (request()->routeIs('manage.pt-sessions.*', 'trainer.sessions.*')) is-active @endif"
-        href="{{ auth()->user()->isTrainer() ? route('trainer.sessions.index') : route('manage.pt-sessions.index') }}">
+@if (auth()->user()->isTrainer())
+    <a class="nav-item @if (request()->routeIs('trainer.sessions.*')) is-active @endif"
+        href="{{ route('trainer.sessions.index') }}">
         <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <path d="M3 4h12v12H3zM3 7h12M6 2v3M12 2v3" stroke="currentColor" stroke-width="1.5" />
             </svg>
         </span>
-        <span class="nav-label">Sesi PT</span>
+        <span class="nav-label">Latihan PT</span>
     </a>
-@endcan
+@endif
 
 @can('viewAny', App\Models\Promo::class)
     <a class="nav-item @if (request()->routeIs('manage.promos.*')) is-active @endif"
@@ -89,39 +112,6 @@
             </svg>
         </span>
         <span class="nav-label">Laporan</span>
-    </a>
-@endcan
-
-@can('view-admin')
-    <a class="nav-item @if (request()->routeIs('admin.retention.*')) is-active @endif"
-        href="{{ route('admin.retention.index') }}">
-        <span class="nav-icon">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M9 2v4M4.5 5.5l2.8 2.8M3 9h4M4.5 12.5l2.8-2.8M9 16v-4M13.5 12.5l-2.8-2.8M15 9h-4M13.5 5.5L10.7 8.3"
-                    stroke="currentColor" stroke-width="1.2" />
-            </svg>
-        </span>
-        <span class="nav-label">Retensi</span>
-    </a>
-
-    <a class="nav-item @if (request()->routeIs('admin.storage.*')) is-active @endif"
-        href="{{ route('admin.storage.index') }}">
-        <span class="nav-icon">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M3 4h12v10H3zM3 8h12M6 11h2" stroke="currentColor" stroke-width="1.5" />
-            </svg>
-        </span>
-        <span class="nav-label">Penyimpanan</span>
-    </a>
-
-    <a class="nav-item @if (request()->routeIs('admin.backups.*')) is-active @endif"
-        href="{{ route('admin.backups.index') }}">
-        <span class="nav-icon">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M4 3h10v12l-5-3-5 3z" stroke="currentColor" stroke-width="1.5" />
-            </svg>
-        </span>
-        <span class="nav-label">Backup</span>
     </a>
 @endcan
 
@@ -199,3 +189,4 @@
         <span class="nav-label">Log</span>
     </a>
 @endcan
+@endif

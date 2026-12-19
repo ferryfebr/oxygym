@@ -8,9 +8,13 @@ Alpine.data('posCart', (initial) => ({
     query: '',
     results: [],
     searching: false,
+    searched: false,
+    searchToken: 0,
     discount: 0,
     discountInput: '',
     paymentMethod: 'cash',
+    catalogTab: 'gym',
+    transactionDate: initial.today ?? '',
     guestName: '',
     guestPhone: '',
     note: '',
@@ -48,11 +52,107 @@ Alpine.data('posCart', (initial) => ({
         return this.subtotal - this.discountValue;
     },
 
+    get itemCount() {
+        return this.items.length;
+    },
+
+    get totalQty() {
+        return this.items.reduce((total, item) => total + item.qty, 0);
+    },
+
     get hasGuestPackage() {
         return this.items.some((item) => item.type === 'package' && ! item.requires_member);
     },
 
+    get hasQualifyingGymPackage() {
+        return this.items.some((item) => item.type === 'package' && item.qualifies_membership);
+    },
+
+    get hasPtPackage() {
+        return this.items.some((item) => item.type === 'package' && item.type_package === 'pt_session');
+    },
+
+    get isNewMemberMode() {
+        return ! this.member && this.hasQualifyingGymPackage;
+    },
+
+    get canBuyPt() {
+        return this.hasQualifyingGymPackage || Boolean(this.member?.has_qualifying_membership);
+    },
+
+    get needsMember() {
+        return ! this.member
+            && ! this.hasQualifyingGymPackage
+            && this.items.some((item) => item.type === 'package' && item.requires_member);
+    },
+
+    get needsNewMemberIdentity() {
+        return this.isNewMemberMode
+            && (this.guestName.trim() === '' || this.guestPhone.trim() === '');
+    },
+
+    get needsGuestIdentity() {
+        if (this.member || this.hasQualifyingGymPackage || ! this.hasGuestPackage) {
+            return false;
+        }
+
+        return this.guestName.trim() === '';
+    },
+
+    get blockingMessage() {
+        if (this.needsMember) {
+            return 'Paket yang dipilih membutuhkan member. Cari dan pilih member terlebih dahulu.';
+        }
+
+        if (this.needsNewMemberIdentity) {
+            return 'Isi nama dan nomor HP calon member untuk paket gym minimal 1 bulan.';
+        }
+
+        if (this.needsGuestIdentity) {
+            return 'Isi nama tamu untuk kunjungan drop-in. Nomor HP opsional.';
+        }
+
+        if (this.hasPtPackage && ! this.canBuyPt) {
+            return 'Paket sesi PT memerlukan paket gym minimal 1 bulan. Tambahkan paket gym minimal 1 bulan ke keranjang.';
+        }
+
+        return '';
+    },
+
+    get cartPtTrainerId() {
+        const ptItem = this.items.find((item) => item.type_package === 'pt_session' && item.trainer_id);
+
+        return ptItem ? ptItem.trainer_id : null;
+    },
+
+    canAddPtPackage(trainerId) {
+        return ! this.cartPtTrainerId || String(this.cartPtTrainerId) === String(trainerId);
+    },
+
+    qtyInCart(type, id) {
+        return this.items.find((item) => item.type === type && item.id === id)?.qty ?? 0;
+    },
+
+    initials(name) {
+        return String(name ?? '')
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((part) => part.charAt(0).toUpperCase())
+            .join('') || '?';
+    },
+
     addItem(type, entity) {
+        if (type === 'package' && entity.type_package === 'pt_session') {
+            if (! this.canBuyPt) {
+                return;
+            }
+
+            if (entity.trainer_id && ! this.canAddPtPackage(entity.trainer_id)) {
+                return;
+            }
+        }
+
         const existing = this.items.find((item) => item.type === type && item.id === entity.id);
 
         if (existing) {
@@ -76,6 +176,10 @@ Alpine.data('posCart', (initial) => ({
             qty: 1,
             max_stock: entity.stock ?? null,
             requires_member: entity.requires_member ?? false,
+            qualifies_membership: entity.qualifies_membership ?? false,
+            type_package: entity.type_package ?? (type === 'package' ? entity.type : null),
+            trainer_id: entity.trainer_id ?? null,
+            trainer_name: entity.trainer_name ?? null,
         });
     },
 
@@ -92,9 +196,18 @@ Alpine.data('posCart', (initial) => ({
         this.items = this.items.filter((line) => line !== item);
     },
 
+    clearCart() {
+        this.items = [];
+        this.updateDiscount(0);
+    },
+
     async search() {
+        const token = ++this.searchToken;
+
         if (this.query.trim().length < 2) {
             this.results = [];
+            this.searching = false;
+            this.searched = false;
             return;
         }
 
@@ -105,16 +218,36 @@ Alpine.data('posCart', (initial) => ({
                 headers: { Accept: 'application/json' },
             });
             const payload = await response.json();
-            this.results = payload.data ?? [];
+
+            if (token === this.searchToken) {
+                this.results = payload.data ?? [];
+                this.searched = true;
+            }
+        } catch {
+            if (token === this.searchToken) {
+                this.results = [];
+                this.searched = true;
+            }
         } finally {
-            this.searching = false;
+            if (token === this.searchToken) {
+                this.searching = false;
+            }
         }
+    },
+
+    clearSearch() {
+        this.searchToken++;
+        this.query = '';
+        this.results = [];
+        this.searching = false;
+        this.searched = false;
     },
 
     selectMember(member) {
         this.member = member;
         this.results = [];
         this.query = '';
+        this.searched = false;
     },
 
     clearMember() {
@@ -126,8 +259,7 @@ Alpine.data('posCart', (initial) => ({
             active: 'AKTIF',
             expiring: 'HAMPIR HABIS',
             expired: 'KEDALUWARSA',
-            inactive: 'NONAKTIF',
-        }[status] ?? 'NONAKTIF';
+        }[status] ?? 'KEDALUWARSA';
     },
 
     statusClass(status) {
@@ -135,6 +267,6 @@ Alpine.data('posCart', (initial) => ({
             active: 'badge--success',
             expiring: 'badge--warning',
             expired: 'badge--danger',
-        }[status] ?? 'badge--void';
+        }[status] ?? 'badge--danger';
     },
 }));

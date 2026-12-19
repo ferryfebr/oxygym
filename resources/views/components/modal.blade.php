@@ -2,6 +2,8 @@
     'name',
     'title' => null,
     'description' => null,
+    'dismissible' => true,
+    'size' => 'default',
 ])
 
 <div
@@ -13,10 +15,12 @@
     role="dialog"
     aria-modal="true"
     @if ($title) aria-labelledby="modal-title-{{ $name }}" @endif
-    @click.self="$store.modals.close(@js($name))"
-    @keydown.escape.window="$store.modals.close(@js($name))"
+    @if ($dismissible)
+        @click.self="$store.modals.close(@js($name))"
+        @keydown.escape.window="$store.modals.close(@js($name))"
+    @endif
 >
-    <div class="modal">
+    <div class="modal @if ($size === 'wide') modal--wide @endif">
         <header class="modal__header">
             <div>
                 @if ($title)
@@ -27,11 +31,13 @@
                 @endif
             </div>
 
-            <button type="button" class="icon-btn" aria-label="Tutup" @click="$store.modals.close(@js($name))">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                </svg>
-            </button>
+            @if ($dismissible)
+                <button type="button" class="icon-btn" aria-label="Tutup" @click="$store.modals.close(@js($name))">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    </svg>
+                </button>
+            @endif
         </header>
 
         <div class="modal__body">

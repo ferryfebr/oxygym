@@ -9,7 +9,6 @@
         'expiring' => ['label' => 'HAMPIR HABIS', 'class' => 'badge--warning'],
         'expired' => ['label' => 'KEDALUWARSA', 'class' => 'badge--danger'],
         'info' => ['label' => 'INFO', 'class' => 'badge--info'],
-        'inactive' => ['label' => 'NONAKTIF', 'class' => 'badge--void'],
         'void' => ['label' => 'DIBATALKAN', 'class' => 'badge--void'],
     ];
 

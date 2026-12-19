@@ -10,7 +10,7 @@ class MemberPolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->isManagement();
+        return $actor->isManagement() || $actor->role === Role::CASHIER;
     }
 
     public function view(User $actor, Member $member): bool
@@ -37,7 +37,7 @@ class MemberPolicy
 
     public function update(User $actor, Member $member): bool
     {
-        return $actor->isManagement();
+        return $actor->isManagement() || $actor->role === Role::CASHIER;
     }
 
     public function delete(User $actor, Member $member): bool

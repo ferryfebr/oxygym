@@ -29,7 +29,7 @@
     </form>
 
     <x-slot:footer>
-        <x-button variant="secondary" @click="$store.modals.close(@js($name))">Batal</x-button>
+        <x-button variant="secondary" @click="$store.modals.close('{{ $name }}')">Batal</x-button>
         <x-button variant="danger" type="submit" form="{{ $formId }}">{{ $label }}</x-button>
     </x-slot:footer>
 </x-modal>

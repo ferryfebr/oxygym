@@ -19,23 +19,20 @@ class DashboardController extends Controller
             return view('member.dashboard', ['member' => null]);
         }
 
-        $activeMembership = $member->activeMembership();
-
         return view('member.dashboard', [
             'member' => $member,
             'membershipStatus' => $member->membership_status,
-            'activeMembership' => $activeMembership,
-            'payments' => $member->transactions()->where('status', 'paid')->latest('paid_at')->limit(10)->get(),
-            'visits' => $member->visits()->latest('checked_in_at')->limit(10)->get(),
-            'sessions' => $member->ptSessions()
-                ->with('trainer')
-                ->where('status', 'scheduled')
-                ->where('starts_at', '>=', now())
-                ->orderBy('starts_at')
-                ->limit(10)
-                ->get(),
-            'programs' => $member->workoutPrograms()->with('trainer')->latest()->limit(5)->get(),
-            'measurements' => $member->bodyMeasurements()->get(),
+            'tier' => $member->tier(),
+            'tierLabel' => $member->tierLabel(),
+            'activeMembership' => $member->activeMembership(),
+            'activePtMembership' => $member->activePtMembership(),
+            'activeTrainer' => $member->activeTrainers()->first(),
+            'todayVisit' => $member->visits()
+                ->whereDate('checked_in_at', today())
+                ->latest('checked_in_at')
+                ->first(),
+            'visits' => $member->visits()->with('membership.package')->latest('checked_in_at')->limit(10)->get(),
+            'ptSessions' => $member->ptSessions()->with('trainer')->latest('starts_at')->limit(10)->get(),
             'promos' => Promo::where('is_active', true)
                 ->where('start_date', '<=', today())
                 ->where(fn ($query) => $query->whereNull('end_date')->orWhere('end_date', '>=', today()))

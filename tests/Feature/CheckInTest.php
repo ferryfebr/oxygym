@@ -7,44 +7,47 @@ use App\Models\Membership;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class CheckInTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $cashier;
-
-    protected function setUp(): void
+    protected function tearDown(): void
     {
-        parent::setUp();
-        $this->cashier = User::factory()->cashier()->create();
+        $this->travelBack();
+        parent::tearDown();
     }
 
-    public function test_duration_membership_is_used_first_without_quota(): void
+    public function test_member_self_check_in_uses_duration_without_quota(): void
     {
         $member = Member::factory()->create();
         $duration = Membership::factory()->state(['member_id' => $member->id])->create();
         $quota = Membership::factory()->state(['member_id' => $member->id])->quota(8)->create();
 
-        $this->checkIn($member)->assertRedirect('/pos');
+        $this->checkIn($member)->assertRedirect('/member/dashboard');
 
         $visit = Visit::firstOrFail();
         $this->assertSame($duration->id, $visit->membership_id);
+        $this->assertNull($visit->cashier_id);
+        $this->assertNull($visit->checked_out_at);
         $this->assertSame(8, $quota->fresh()->visits_remaining);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'visit.checked_in']);
     }
 
-    public function test_visit_pack_decrements_quota_once_per_day(): void
+    public function test_visit_pack_decrements_quota_once_per_check_in(): void
     {
         $member = Member::factory()->create();
         $quota = Membership::factory()->state(['member_id' => $member->id])->quota(7)->create();
 
-        $this->checkIn($member)->assertRedirect('/pos');
+        $this->checkIn($member)->assertRedirect('/member/dashboard');
         $this->assertSame(6, $quota->fresh()->visits_remaining);
 
-        $this->checkIn($member)->assertRedirect('/pos');
+        $this->checkIn($member)
+            ->assertSessionHasErrors(['member_id' => 'Anda sudah check-in hari ini.']);
         $this->assertSame(6, $quota->fresh()->visits_remaining);
-        $this->assertSame(2, Visit::where('member_id', $member->id)->count());
+        $this->assertSame(1, Visit::where('member_id', $member->id)->count());
     }
 
     public function test_nearest_expiry_visit_pack_is_used_first(): void
@@ -53,7 +56,7 @@ class CheckInTest extends TestCase
         $later = Membership::factory()->state(['member_id' => $member->id])->quota(5, 50)->create();
         $sooner = Membership::factory()->state(['member_id' => $member->id])->quota(4, 10)->create();
 
-        $this->checkIn($member)->assertRedirect('/pos');
+        $this->checkIn($member)->assertRedirect('/member/dashboard');
 
         $this->assertSame(3, $sooner->fresh()->visits_remaining);
         $this->assertSame(5, $later->fresh()->visits_remaining);
@@ -91,21 +94,35 @@ class CheckInTest extends TestCase
         $this->assertDatabaseCount('visits', 0);
     }
 
-    public function test_ganda_scenario_does_not_reduce_quota(): void
+    public function test_auto_checkout_command_closes_open_visits_at_23_wita(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-18 10:00:00', config('app.timezone')));
+
         $member = Member::factory()->create();
         Membership::factory()->state(['member_id' => $member->id])->create();
-        $quota = Membership::factory()->state(['member_id' => $member->id])->quota(8)->create();
+        $this->checkIn($member)->assertRedirect('/member/dashboard');
 
-        $this->checkIn($member)->assertRedirect('/pos');
+        $visit = Visit::firstOrFail();
+        $this->assertNull($visit->checked_out_at);
 
-        $this->assertSame(8, $quota->fresh()->visits_remaining);
-        $this->assertDatabaseHas('activity_logs', ['action' => 'visit.checked_in']);
+        $this->travelTo(Carbon::parse('2026-12-18 22:59:00', config('app.timezone')));
+        $this->artisan('visits:auto-checkout')->assertSuccessful();
+        $this->assertNull($visit->fresh()->checked_out_at);
+
+        $this->travelTo(Carbon::parse('2026-12-18 23:00:00', config('app.timezone')));
+        $this->artisan('visits:auto-checkout')->assertSuccessful();
+
+        $visit->refresh();
+        $this->assertSame('2026-12-18 23:00:00', $visit->checked_out_at?->format('Y-m-d H:i:s'));
+        $this->assertFalse($member->fresh()->hasActiveCheckInToday());
     }
 
     private function checkIn(Member $member)
     {
-        return $this->actingAs($this->cashier)
-            ->post("/pos/members/{$member->id}/check-in", ['member_id' => $member->id]);
+        if (! $member->user_id) {
+            $member->update(['user_id' => User::factory()->member()->create()->id]);
+        }
+
+        return $this->actingAs($member->user)->post('/member/check-in');
     }
 }

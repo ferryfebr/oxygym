@@ -78,27 +78,109 @@ class ShiftTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
-    public function test_pos_page_renders_shift_state(): void
+    public function test_other_cashier_is_blocked_from_pos_when_shift_belongs_to_someone_else(): void
+    {
+        $cashier = User::factory()->cashier()->create(['name' => 'Kasir Satu']);
+        $otherCashier = User::factory()->cashier()->create(['name' => 'Kasir Dua']);
+        $owner = User::factory()->owner()->create(['name' => 'Owner Gym', 'must_change_password' => false]);
+
+        $this->actingAs($cashier)->post('/pos/shifts/open', ['opening_cash' => 100000])
+            ->assertRedirect('/pos');
+
+        $shift = CashierShift::firstOrFail();
+
+        $this->actingAs($otherCashier)->get('/pos')
+            ->assertRedirect('/pos/shifts')
+            ->assertSessionHasErrors('shift');
+
+        $this->assertStringContainsString('Kasir Satu', session('errors')->first('shift'));
+
+        $this->actingAs($otherCashier)->get('/pos/shifts')
+            ->assertOk()
+            ->assertSee('Shift ini milik Kasir Satu')
+            ->assertDontSee('Buka shift kasir')
+            ->assertDontSee('Tutup Shift Kasir Satu');
+
+        $this->actingAs($otherCashier)->post('/pos/shifts/open', ['opening_cash' => 50000])
+            ->assertSessionHasErrors('opening_cash');
+
+        $this->assertStringContainsString('Kasir Satu', session('errors')->first('opening_cash'));
+
+        $this->actingAs($otherCashier)->post('/pos/shifts/close', [
+            'shift_id' => $shift->id,
+            'closing_cash' => 100000,
+        ])->assertForbidden();
+
+        $this->assertNull($shift->fresh()->closed_at);
+
+        $this->actingAs($owner)->get('/pos')
+            ->assertRedirect('/pos/shifts')
+            ->assertSessionHasErrors('shift');
+
+        $this->assertStringContainsString('Kasir Satu', session('errors')->first('shift'));
+
+        $this->actingAs($owner)->get('/pos/shifts')
+            ->assertOk()
+            ->assertSee('Shift ini milik Kasir Satu')
+            ->assertSee('Tutup Shift Kasir Satu');
+
+        $this->actingAs($owner)->post('/pos/shifts/close', [
+            'shift_id' => $shift->id,
+            'closing_cash' => 100000,
+            'note' => 'Ditutup owner',
+        ])->assertRedirect('/pos/shifts');
+
+        $shift->refresh();
+        $this->assertNotNull($shift->closed_at);
+        $this->assertSame(100000, $shift->expected_cash);
+        $this->assertSame('Ditutup owner', $shift->note);
+    }
+
+    public function test_cashier_cannot_open_shift_or_access_pos_when_owner_shift_is_open(): void
+    {
+        $owner = User::factory()->owner()->create(['name' => 'Owner Pemilik', 'must_change_password' => false]);
+        $cashier = User::factory()->cashier()->create(['name' => 'Kasir Biasa']);
+
+        $this->actingAs($owner)->post('/pos/shifts/open', ['opening_cash' => 200000])
+            ->assertRedirect('/pos');
+
+        $this->actingAs($cashier)->get('/pos')
+            ->assertRedirect('/pos/shifts')
+            ->assertSessionHasErrors('shift');
+
+        $this->assertStringContainsString('Owner Pemilik', session('errors')->first('shift'));
+
+        $this->actingAs($cashier)->post('/pos/shifts/open', ['opening_cash' => 100000])
+            ->assertSessionHasErrors('opening_cash');
+
+        $this->assertSame(1, CashierShift::open()->count());
+    }
+
+    public function test_pos_redirects_to_shift_page_until_shift_is_open(): void
     {
         $cashier = User::factory()->cashier()->create();
         $package = Package::factory()->duration()->create(['price' => 350000]);
 
         $this->actingAs($cashier)->get('/pos')
+            ->assertRedirect('/pos/shifts');
+
+        $this->actingAs($cashier)->get('/pos/shifts')
             ->assertOk()
-            ->assertSee('Buka shift kasir')
-            ->assertSee($package->name);
+            ->assertSee('Buka shift kasir');
 
         $this->actingAs($cashier)->post('/pos/shifts/open', ['opening_cash' => 100000]);
 
         $this->actingAs($cashier)->get('/pos')
             ->assertOk()
             ->assertSee('Tutup shift')
-            ->assertSee('Rp 100.000');
+            ->assertSee('Rp 100.000')
+            ->assertSee($package->name);
     }
 
     public function test_inactive_package_is_not_shown_on_pos(): void
     {
         $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
         Package::factory()->inactive()->create(['name' => 'Paket Rahasia Nonaktif']);
         Package::factory()->create(['name' => 'Paket Aktif']);
 

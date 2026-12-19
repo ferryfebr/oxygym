@@ -7,11 +7,14 @@ use App\Enums\PackageType;
 use App\Enums\PaymentMethod;
 use App\Enums\TransactionStatus;
 use App\Models\Member;
+use App\Models\MemberTrainer;
 use App\Models\Package;
 use App\Models\Product;
+use App\Models\Trainer;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Visit;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class PosService
@@ -26,6 +29,7 @@ class PosService
     {
         return DB::transaction(function () use ($data, $cashier) {
             $shift = $this->shifts->requireOpen($cashier);
+            $createdMember = null;
             $member = ($data['member_id'] ?? null)
                 ? Member::whereKey($data['member_id'])->lockForUpdate()->firstOrFail()
                 : null;
@@ -47,6 +51,8 @@ class PosService
             $lines = [];
             $subtotal = 0;
             $needsGuest = false;
+            $hasQualifyingGymPackage = false;
+            $hasPtPackage = false;
 
             foreach ($items as $item) {
                 $qty = (int) $item['qty'];
@@ -55,8 +61,12 @@ class PosService
                     $package = $packages->get($item['item_id'])
                         ?? throw new \DomainException('Paket tidak ditemukan atau sudah nonaktif.');
 
-                    if ($package->type->requiresMember() && ! $member) {
-                        throw new \DomainException('Pilih member untuk paket '.$package->name.'.');
+                    if ($package->qualifiesForMembership()) {
+                        $hasQualifyingGymPackage = true;
+                    }
+
+                    if ($package->type === PackageType::PT_SESSION) {
+                        $hasPtPackage = true;
                     }
 
                     $needsGuest = $needsGuest || $package->type === PackageType::SINGLE_VISIT;
@@ -75,23 +85,101 @@ class PosService
                 }
             }
 
-            if (! $member && $needsGuest) {
-                $guestName = trim((string) ($data['guest_name'] ?? ''));
-                $guestPhone = trim((string) ($data['guest_phone'] ?? ''));
+            $effectiveDate = ! empty($data['transaction_date'])
+                ? Carbon::parse((string) $data['transaction_date'])->startOfDay()
+                : today()->startOfDay();
 
+            if ($effectiveDate->gt(today())) {
+                throw new \DomainException('Tanggal transaksi tidak boleh melewati hari ini.');
+            }
+
+            $transactionTime = $effectiveDate->copy()->setTimeFrom(now());
+
+            $guestName = trim((string) ($data['guest_name'] ?? ''));
+            $guestPhone = trim((string) ($data['guest_phone'] ?? ''));
+
+            if (! $member && $hasQualifyingGymPackage) {
                 if ($guestName === '' || $guestPhone === '') {
-                    throw new \DomainException('Nama dan nomor HP tamu wajib diisi untuk drop-in.');
+                    throw new \DomainException('Isi nama dan nomor HP calon member untuk paket gym minimal 1 bulan.');
                 }
+
+                $member = Member::create([
+                    'member_code' => Member::nextMemberCode(),
+                    'name' => $guestName,
+                    'phone' => $guestPhone,
+                    'joined_at' => $effectiveDate->toDateString(),
+                ]);
+                $createdMember = $member;
+
+                $this->logger->log('activity', 'member.created', $member, null, [
+                    'member_code' => $member->member_code,
+                    'name' => $member->name,
+                    'phone' => $member->phone,
+                    'joined_at' => $effectiveDate->toDateString(),
+                    'source' => 'pos_checkout',
+                ]);
+            }
+
+            foreach ($lines as $line) {
+                $package = $line['package'] ?? null;
+
+                if ($package && $package->type->requiresMember() && ! $member) {
+                    throw new \DomainException('Pilih member untuk paket '.$package->name.'.');
+                }
+            }
+
+            $trainer = null;
+
+            if ($hasPtPackage) {
+                if (! $member || (! $hasQualifyingGymPackage && ! $member->hasActiveQualifyingMembership())) {
+                    throw new \DomainException('Paket sesi PT memerlukan paket gym minimal 1 bulan. Tambahkan paket gym minimal 1 bulan ke keranjang atau pilih member dengan paket gym aktif.');
+                }
+
+                $packageTrainerIds = collect($lines)
+                    ->pluck('package')
+                    ->filter(fn (?Package $package) => $package && $package->type === PackageType::PT_SESSION)
+                    ->pluck('trainer_id')
+                    ->filter()
+                    ->unique()
+                    ->values();
+
+                if ($packageTrainerIds->count() > 1) {
+                    throw new \DomainException('Satu transaksi hanya dapat berisi paket PT dari satu personal trainer.');
+                }
+
+                $explicitTrainerId = $data['trainer_id'] ?? null;
+
+                if ($packageTrainerIds->isNotEmpty() && $explicitTrainerId && (int) $packageTrainerIds->first() !== (int) $explicitTrainerId) {
+                    throw new \DomainException('Personal trainer pada paket PT tidak sesuai.');
+                }
+
+                $trainerId = $packageTrainerIds->first() ?? $explicitTrainerId;
+
+                if (! $trainerId) {
+                    throw new \DomainException('Paket PT belum terhubung ke personal trainer.');
+                }
+
+                $trainer = Trainer::whereKey($trainerId)->where('is_active', true)->first()
+                    ?? throw new \DomainException('Personal trainer tidak tersedia.');
+            }
+
+            if (! $member && $needsGuest && $guestName === '') {
+                throw new \DomainException('Nama tamu wajib diisi untuk drop-in.');
+            }
+
+            if ($trainer && $member) {
+                $this->assignTrainer($member, $trainer);
             }
 
             $discount = min((int) ($data['discount'] ?? 0), $subtotal);
             $total = $subtotal - $discount;
+            $guestPhoneValue = $guestPhone !== '' ? $guestPhone : null;
 
             $transaction = Transaction::create([
-                'code' => $this->nextCode(),
+                'code' => $this->nextCode($effectiveDate),
                 'member_id' => $member?->id,
-                'guest_name' => $member ? null : ($data['guest_name'] ?? null),
-                'guest_phone' => $member ? null : ($data['guest_phone'] ?? null),
+                'guest_name' => $member ? null : ($guestName !== '' ? $guestName : null),
+                'guest_phone' => $member ? null : $guestPhoneValue,
                 'cashier_id' => $cashier->id,
                 'shift_id' => $shift->id,
                 'subtotal' => $subtotal,
@@ -99,7 +187,7 @@ class PosService
                 'total' => $total,
                 'payment_method' => PaymentMethod::from($data['payment_method']),
                 'status' => TransactionStatus::PAID,
-                'paid_at' => now(),
+                'paid_at' => $transactionTime,
                 'note' => $data['note'] ?? null,
             ]);
 
@@ -126,14 +214,14 @@ class PosService
                     if ($entity->type === PackageType::SINGLE_VISIT) {
                         Visit::create([
                             'member_id' => $member?->id,
-                            'guest_name' => $member ? null : ($data['guest_name'] ?? null),
-                            'guest_phone' => $member ? null : ($data['guest_phone'] ?? null),
+                            'guest_name' => $member ? null : ($guestName !== '' ? $guestName : null),
+                            'guest_phone' => $member ? null : $guestPhoneValue,
                             'transaction_id' => $transaction->id,
                             'cashier_id' => $cashier->id,
-                            'checked_in_at' => now(),
+                            'checked_in_at' => $transactionTime,
                         ]);
                     } else {
-                        $this->memberships->purchase($member, $entity, $transaction);
+                        $this->memberships->purchase($member, $entity, $transaction, $effectiveDate);
                     }
                 }
             }
@@ -145,6 +233,10 @@ class PosService
                 'total' => $total,
                 'payment_method' => $transaction->payment_method->value,
             ]);
+
+            if ($createdMember) {
+                $transaction->setRelation('createdMember', $createdMember);
+            }
 
             return $transaction;
         });
@@ -187,9 +279,38 @@ class PosService
         });
     }
 
-    private function nextCode(): string
+    private function assignTrainer(Member $member, Trainer $trainer): void
     {
-        $prefix = 'OXY-'.now()->format('Ymd').'-';
+        $active = MemberTrainer::where('member_id', $member->id)
+            ->whereNull('ended_at')
+            ->first();
+
+        if ($active && $active->trainer_id === $trainer->id) {
+            return;
+        }
+
+        if ($active) {
+            $active->update(['ended_at' => today()]);
+            $this->logger->log('activity', 'member_trainer.ended', $active, null, [
+                'ended_at' => today()->toDateString(),
+            ]);
+        }
+
+        $assignment = MemberTrainer::create([
+            'member_id' => $member->id,
+            'trainer_id' => $trainer->id,
+            'started_at' => today(),
+        ]);
+
+        $this->logger->log('activity', 'member_trainer.assigned', $assignment, null, [
+            'member_id' => $member->id,
+            'trainer_id' => $trainer->id,
+        ]);
+    }
+
+    private function nextCode(Carbon $date): string
+    {
+        $prefix = 'OXY-'.$date->format('Ymd').'-';
         $last = Transaction::where('code', 'like', $prefix.'%')->orderByDesc('code')->value('code');
         $sequence = $last ? ((int) substr($last, -4)) + 1 : 1;
 

@@ -29,15 +29,13 @@ class ActivityLogTest extends TestCase
             ->assertDontSee('retention.updated');
     }
 
-    public function test_super_admin_sees_all_activity_logs(): void
+    public function test_super_admin_cannot_access_activity_logs(): void
     {
         $superAdmin = User::factory()->superAdmin()->create(['must_change_password' => false]);
 
         ActivityLog::factory()->bySuperAdmin()->create(['action' => 'retention.updated']);
 
-        $this->actingAs($superAdmin)->get('/manage/activity-logs')
-            ->assertOk()
-            ->assertSee('retention.updated');
+        $this->actingAs($superAdmin)->get('/manage/activity-logs')->assertForbidden();
     }
 
     public function test_cashier_cannot_access_activity_logs(): void

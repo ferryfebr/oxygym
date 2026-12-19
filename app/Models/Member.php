@@ -112,21 +112,14 @@ class Member extends Model
     {
         return $query->whereHas('memberships', function (Builder $query) {
             self::applyValidMembership($query)
-                ->where('end_date', '<=', today()->addDays(7)->toDateString())
+                ->whereDate('end_date', '<=', today()->addDays(5)->toDateString())
                 ->whereHas('package', fn (Builder $query) => $query->where('type', PackageType::DURATION));
         });
     }
 
     public function scopeExpired(Builder $query): Builder
     {
-        return $query
-            ->whereDoesntHave('memberships', fn (Builder $query) => self::applyValidMembership($query))
-            ->whereHas('memberships');
-    }
-
-    public function scopeInactive(Builder $query): Builder
-    {
-        return $query->whereDoesntHave('memberships');
+        return $query->whereDoesntHave('memberships', fn (Builder $query) => self::applyValidMembership($query));
     }
 
     public function activeMembership(): ?Membership
@@ -143,20 +136,91 @@ class Member extends Model
             ->first();
     }
 
+    public function activeQualifyingMembership(): ?Membership
+    {
+        return $this->memberships()
+            ->valid()
+            ->whereHas('package', fn (Builder $query) => $query->qualifyingGym())
+            ->orderBy('end_date')
+            ->first();
+    }
+
+    public function hasActiveQualifyingMembership(): bool
+    {
+        return $this->activeQualifyingMembership() !== null;
+    }
+
+    public function activePtMembership(): ?Membership
+    {
+        return $this->memberships()
+            ->where('status', MembershipStatus::ACTIVE)
+            ->whereDate('start_date', '<=', today())
+            ->whereDate('end_date', '>=', today())
+            ->whereHas('package', fn (Builder $query) => $query->where('type', PackageType::PT_SESSION))
+            ->orderBy('end_date')
+            ->first();
+    }
+
     public function getMembershipStatusAttribute(): string
     {
         $membership = $this->activeMembership();
 
         if ($membership) {
             if ($membership->package?->type === PackageType::DURATION
-                && $membership->end_date->lte(today()->addDays(7))) {
+                && $membership->end_date->lte(today()->addDays(5))) {
                 return 'expiring';
             }
 
             return 'active';
         }
 
-        return $this->memberships()->exists() ? 'expired' : 'inactive';
+        return 'expired';
+    }
+
+    public function totalDurationDays(): int
+    {
+        return (int) $this->memberships()
+            ->where('status', '!=', MembershipStatus::VOID)
+            ->join('packages', 'packages.id', '=', 'memberships.package_id')
+            ->where('packages.type', PackageType::DURATION->value)
+            ->sum('packages.duration_days');
+    }
+
+    public function tier(): string
+    {
+        if ($this->membership_status === 'expired') {
+            return 'expired';
+        }
+
+        $days = $this->totalDurationDays();
+
+        if ($days >= 365) {
+            return 'platinum';
+        }
+
+        if ($days >= 90) {
+            return 'gold';
+        }
+
+        return 'silver';
+    }
+
+    public function tierLabel(): string
+    {
+        return match ($this->tier()) {
+            'platinum' => 'MEMBER PLATINUM',
+            'gold' => 'MEMBER GOLD',
+            'silver' => 'MEMBER SILVER',
+            default => 'SUDAH KEDALUWARSA',
+        };
+    }
+
+    public function hasActiveCheckInToday(): bool
+    {
+        return $this->visits()
+            ->whereDate('checked_in_at', today())
+            ->whereNull('checked_out_at')
+            ->exists();
     }
 
     private static function applyValidMembership(Builder $query): Builder

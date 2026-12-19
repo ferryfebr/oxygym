@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -15,6 +16,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name',
+        'username',
         'email',
         'password',
         'role',
@@ -43,11 +45,18 @@ class User extends Authenticatable
 
     public function scopeVisibleTo(Builder $query, User $actor): Builder
     {
-        if ($actor->role === Role::OWNER) {
+        if ($actor->isSuperAdmin()) {
+            $query->where('role', Role::OWNER);
+        } elseif ($actor->role === Role::OWNER) {
             $query->where('is_hidden', false);
         }
 
         return $query;
+    }
+
+    public static function normalizeUsername(?string $value): ?string
+    {
+        return $value === null ? null : Str::lower(trim($value));
     }
 
     public function isSuperAdmin(): bool

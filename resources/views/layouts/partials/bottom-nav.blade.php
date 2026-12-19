@@ -15,7 +15,7 @@
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <path d="M3 4h12v12H3zM3 7h12M6 2v3M12 2v3" stroke="currentColor" stroke-width="1.5" />
             </svg>
-            <span>Sesi PT</span>
+            <span>Latihan</span>
         </a>
     @endif
 </nav>

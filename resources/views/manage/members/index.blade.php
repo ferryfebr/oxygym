@@ -19,7 +19,6 @@
                     <option value="active" @selected($status === 'active')>Aktif</option>
                     <option value="expiring" @selected($status === 'expiring')>Hampir habis</option>
                     <option value="expired" @selected($status === 'expired')>Kedaluwarsa</option>
-                    <option value="inactive" @selected($status === 'inactive')>Nonaktif</option>
                 </select>
             </div>
 
@@ -30,9 +29,9 @@
             @endif
         </form>
 
-        @can('create', App\Models\Member::class)
-            <x-button variant="primary" :href="route('manage.members.create')">Tambah member</x-button>
-        @endcan
+        <p class="caption text-muted" style="max-width: 36ch; text-align: right;">
+            Member baru otomatis terdaftar dari POS saat membeli paket gym minimal 1 bulan.
+        </p>
     </div>
 
     <div class="cluster" style="margin-bottom: var(--space-4);">
@@ -48,18 +47,21 @@
             aria-label="Tampilkan member kedaluwarsa">
             <x-badge status="expired" label="Kedaluwarsa {{ $statusCounts['expired'] }}" />
         </a>
-        <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'inactive']) }}"
-            aria-label="Tampilkan member nonaktif">
-            <x-badge status="void" label="Nonaktif {{ $statusCounts['inactive'] }}" />
-        </a>
+        <span class="badge badge--info">Sedang latihan hari ini: {{ count($activeTodayIds) }}</span>
     </div>
 
-    <x-table :headers="['Kode', 'Nama', 'HP', 'Status', 'Bergabung', ['label' => 'Aksi', 'numeric' => true]]">
+    <x-table :headers="['Kode', 'Nama', 'HP', 'Status', 'Aktivitas Hari Ini', 'Bergabung', ['label' => 'Aksi', 'numeric' => true]]">
         @forelse ($members as $member)
             <tr>
                 <td data-label="Kode">{{ $member->member_code }}</td>
                 <td data-label="Nama">
-                    <a href="{{ route('manage.members.show', $member) }}">{{ $member->name }}</a>
+                    <span class="member-name-active">
+                        @if (in_array($member->id, $activeTodayIds, true))
+                            <span class="training-dot" title="Sedang latihan hari ini"
+                                aria-label="Sedang latihan hari ini"></span>
+                        @endif
+                        <a href="{{ route('manage.members.show', $member) }}">{{ $member->name }}</a>
+                    </span>
                 </td>
                 <td data-label="HP">
                     @if ($member->phone)
@@ -71,9 +73,17 @@
                     @endif
                 </td>
                 <td data-label="Status"><x-badge :status="$member->membership_status" /></td>
+                <td data-label="Aktivitas Hari Ini">
+                    @if (in_array($member->id, $activeTodayIds, true))
+                        <x-badge status="info" label="SEDANG LATIHAN" />
+                    @else
+                        <span class="caption text-muted">—</span>
+                    @endif
+                </td>
                 <td data-label="Bergabung">{{ tanggal_indonesia($member->joined_at) }}</td>
                 <td data-label="Aksi" class="is-numeric">
                     <div class="table-actions">
+                        <x-button variant="secondary" :href="route('manage.members.show', $member)">Detail</x-button>
                         @can('update', $member)
                             <x-button variant="ghost" :href="route('manage.members.edit', $member)">Ubah</x-button>
                         @endcan
@@ -87,7 +97,7 @@
             </tr>
         @empty
             <tr>
-                <td colspan="6">
+                <td colspan="7">
                     <div class="empty-state">Tidak ada member yang cocok dengan filter.</div>
                 </td>
             </tr>

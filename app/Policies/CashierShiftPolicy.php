@@ -17,4 +17,9 @@ class CashierShiftPolicy
     {
         return $actor->isManagement() || $shift->cashier_id === $actor->id;
     }
+
+    public function update(User $actor, CashierShift $shift): bool
+    {
+        return $actor->isManagement();
+    }
 }

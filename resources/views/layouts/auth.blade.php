@@ -7,6 +7,10 @@
 
     <title>@hasSection('title')@yield('title') — @endif{{ config('app.name', 'OXYGYM') }}</title>
 
+    <link rel="icon" type="image/svg+xml" href="{{ asset('brand/logo-mark.svg') }}">
+    <link rel="icon" type="image/png" href="{{ asset('brand/logo-mark.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/logo-mark.png') }}">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Michroma&display=swap"
@@ -21,16 +25,12 @@
                 @if (file_exists(public_path('brand/logo-full.svg')))
                     <img src="{{ asset('brand/logo-full.svg') }}"
                         alt="{{ config('app.name', 'OXYGYM') }} — Breathe. Train. Evolve."
-                        class="auth-logo" width="220" height="72">
+                        class="auth-logo" width="280" height="91">
                 @elseif (file_exists(public_path('brand/logo-mark.svg')))
-                    <img src="{{ asset('brand/logo-mark.svg') }}" alt="OXYGYM" width="56" height="56">
+                    <img src="{{ asset('brand/logo-mark.svg') }}" alt="OXYGYM" width="72" height="72">
                 @else
                     <span class="brand__mark" aria-hidden="true">OG</span>
                 @endif
-                <div>
-                    <p class="brand__name">{{ config('app.name', 'OXYGYM') }}</p>
-                    <p class="brand__tagline">Breathe. Train. Evolve.</p>
-                </div>
             </div>
 
             @if (session('status'))

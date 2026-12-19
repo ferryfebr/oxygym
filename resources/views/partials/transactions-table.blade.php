@@ -27,13 +27,6 @@
                                 @click="$store.modals.open('void-{{ $transaction->id }}')">Batalkan</x-button>
                         @endif
                     @endcan
-
-                    @if (! $transaction->member_id && $transaction->visits->isNotEmpty())
-                        <x-button variant="secondary"
-                            @click="$store.modals.open('convert-transaction-{{ $transaction->id }}')">
-                            Jadikan member
-                        </x-button>
-                    @endif
                 </div>
             </td>
         </tr>
@@ -57,25 +50,4 @@
             </x-confirm-delete>
         @endif
     @endcan
-
-    @if (! $transaction->member_id && $transaction->visits->isNotEmpty())
-        @php($visit = $transaction->visits->first())
-        <x-modal name="convert-transaction-{{ $transaction->id }}" title="Jadikan member">
-            <form id="convert-form-{{ $transaction->id }}" method="POST"
-                action="{{ route('pos.visits.convert', $visit) }}" class="stack" style="gap: var(--space-4);">
-                @csrf
-                <x-input name="name" label="Nama member" :value="$transaction->guest_name" required />
-                <x-input name="phone" label="Nomor HP" :value="$transaction->guest_phone" required />
-                <p class="caption text-muted">Kunjungan tamu ini akan terhubung ke member baru.</p>
-            </form>
-
-            <x-slot:footer>
-                <x-button variant="secondary"
-                    @click="$store.modals.close('convert-transaction-{{ $transaction->id }}')">Batal</x-button>
-                <x-button variant="primary" type="submit" form="convert-form-{{ $transaction->id }}">
-                    Jadikan member
-                </x-button>
-            </x-slot:footer>
-        </x-modal>
-    @endif
 @endforeach

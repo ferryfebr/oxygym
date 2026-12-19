@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Jadwal Sesi')
-@section('page-title', 'Jadwal Sesi')
+@section('title', 'Latihan PT')
+@section('page-title', 'Latihan PT')
 
 @section('content')
     @php
@@ -10,48 +10,50 @@
         $next = $monthStart->copy()->addMonth()->format('Y-m');
     @endphp
 
-    <div class="page-toolbar">
-        <div class="cluster">
-            <x-button variant="ghost" :href="route('trainer.sessions.index', ['month' => $prev])">Sebelumnya</x-button>
-            <span class="h2">{{ tanggal_indonesia($monthStart, 'F Y') }}</span>
-            <x-button variant="ghost" :href="route('trainer.sessions.index', ['month' => $next])">Berikutnya</x-button>
+    <div class="stack">
+        <div class="calendar-toolbar">
+            <div>
+                <p class="stat-label">Kalender latihan PT</p>
+                <p class="h2">{{ tanggal_indonesia($monthStart, 'F Y') }}</p>
+            </div>
+            <div class="cluster">
+                <x-button variant="ghost" :href="route('trainer.sessions.index', ['month' => $prev])"
+                    aria-label="Bulan sebelumnya">← Sebelumnya</x-button>
+                <x-button variant="secondary" :href="route('trainer.sessions.index', ['month' => now()->format('Y-m')])">
+                    Bulan ini
+                </x-button>
+                <x-button variant="ghost" :href="route('trainer.sessions.index', ['month' => $next])"
+                    aria-label="Bulan berikutnya">Berikutnya →</x-button>
+            </div>
         </div>
+
+        @include('partials.pt-calendar')
+
+        <x-card title="Input latihan hari ini">
+            @include('partials.pt-training-form')
+        </x-card>
+
+        <x-card title="Daftar latihan bulan ini">
+            <x-table :headers="['Waktu', 'Member', ['label' => 'Durasi', 'numeric' => true]]">
+                @forelse ($sessions as $session)
+                    <tr>
+                        <td data-label="Waktu" class="is-nowrap">
+                            {{ tanggal_indonesia($session->starts_at, 'j M Y') }}
+                            {{ $session->starts_at->format('H:i') }}–{{ $session->ends_at->format('H:i') }}
+                        </td>
+                        <td data-label="Member">{{ $session->member->name }}</td>
+                        <td data-label="Durasi" class="is-numeric">
+                            {{ (int) $session->starts_at->diffInMinutes($session->ends_at) }} menit
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3">
+                            <div class="empty-state">Belum ada catatan latihan pada bulan ini.</div>
+                        </td>
+                    </tr>
+                @endforelse
+            </x-table>
+        </x-card>
     </div>
-
-    @include('partials.pt-calendar')
-
-    <x-card title="Buat sesi" style="margin-top: var(--space-5);">
-        @if ($members->isEmpty())
-            <div class="empty-state">Belum ada member binaan aktif.</div>
-        @else
-            <form method="POST" action="{{ route('trainer.sessions.store') }}" class="stack" style="gap: var(--space-4);">
-                @csrf
-                <div class="grid-2">
-                    <div class="field">
-                        <label class="field__label" for="member_id">Member binaan</label>
-                        <select id="member_id" name="member_id" class="input" required>
-                            @foreach ($members as $member)
-                                <option value="{{ $member->id }}">{{ $member->name }} — {{ $member->member_code }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <x-input name="starts_at" label="Mulai" type="datetime-local"
-                        :value="old('starts_at', now()->addDay()->setTime(9, 0)->format('Y-m-d\TH:i'))" required />
-                    <x-input name="ends_at" label="Selesai" type="datetime-local"
-                        :value="old('ends_at', now()->addDay()->setTime(10, 0)->format('Y-m-d\TH:i'))" required />
-                </div>
-
-                <x-input name="notes" label="Catatan (opsional)" :value="old('notes')" />
-
-                <div class="form-actions">
-                    <x-button variant="primary" type="submit">Simpan sesi</x-button>
-                </div>
-            </form>
-        @endif
-    </x-card>
-
-    <x-card title="Daftar sesi" style="margin-top: var(--space-5);">
-        @include('partials.pt-sessions-table', ['routePrefix' => $routePrefix, 'showTrainer' => false])
-    </x-card>
 @endsection

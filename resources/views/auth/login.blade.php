@@ -12,20 +12,15 @@
         <form method="POST" action="{{ route('login') }}" class="stack" style="gap: var(--space-4);">
             @csrf
 
-            <x-input name="email" label="Email" type="email" :value="old('email')"
+            <x-input name="email" label="Username" :value="old('email')"
                 :error="$errors->first('email')" required autofocus autocomplete="username" />
 
             <x-input name="password" label="Kata sandi" type="password" :error="$errors->first('password')"
                 required autocomplete="current-password" />
 
-            <label class="cluster caption text-secondary">
-                <input type="checkbox" name="remember" value="1">
-                Ingat saya di perangkat ini
-            </label>
-
             <x-button variant="primary" type="submit" class="btn--pos">Masuk</x-button>
         </form>
 
-        <p class="caption text-muted">Lupa kata sandi? Hubungi owner atau super admin.</p>
+        <p class="caption text-muted">Lupa kata sandi? Hubungi owner.</p>
     </div>
 @endsection

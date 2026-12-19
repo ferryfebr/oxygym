@@ -23,7 +23,9 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): RedirectResponse
     {
-        $throttleKey = Str::lower($request->string('email')).'|'.$request->ip();
+        $identifier = trim($request->string('email')->toString());
+        $normalizedUsername = User::normalizeUsername($identifier);
+        $throttleKey = Str::lower($identifier).'|'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             throw ValidationException::withMessages([
@@ -33,27 +35,35 @@ class AuthController extends Controller
 
         RateLimiter::hit($throttleKey, 60);
 
-        $user = User::where('email', $request->string('email'))->first();
+        $user = User::query()
+            ->where(function ($query) use ($identifier, $normalizedUsername) {
+                $query->where('email', $identifier);
+
+                if ($normalizedUsername !== null && $normalizedUsername !== '') {
+                    $query->orWhere('username', $normalizedUsername);
+                }
+            })
+            ->first();
 
         if (! $user || ! Hash::check($request->string('password'), $user->password) || ! $user->is_active) {
             (new ActivityLogger)->log('auth', 'auth.login_failed', $user, null, [
-                'email' => $request->string('email')->toString(),
+                'email' => $identifier,
             ]);
 
             throw ValidationException::withMessages([
-                'email' => 'Email atau kata sandi salah.',
+                'email' => 'Username atau kata sandi salah.',
             ]);
         }
 
         RateLimiter::clear($throttleKey);
 
-        Auth::login($user, $request->boolean('remember'));
+        Auth::login($user);
         $request->session()->regenerate();
 
         $user->forceFill(['last_login_at' => now()])->save();
 
         (new ActivityLogger)->log('auth', 'auth.login', $user, null, [
-            'email' => $user->email,
+            'email' => $identifier,
         ], $user);
 
         return redirect()->intended(route('dashboard'));

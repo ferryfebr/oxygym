@@ -23,6 +23,6 @@ enum Role: string
 
     public function isManagement(): bool
     {
-        return in_array($this, [self::SUPER_ADMIN, self::OWNER], true);
+        return $this === self::OWNER;
     }
 }

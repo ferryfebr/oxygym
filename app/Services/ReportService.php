@@ -7,6 +7,7 @@ use App\Models\DailySummary;
 use App\Models\Member;
 use App\Models\Transaction;
 use App\Models\Visit;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -91,22 +92,31 @@ class ReportService
         ];
     }
 
-    public function completedTransactions(Carbon $start, Carbon $end, int $limit = 50): Collection
+    public function completedTransactionsQuery(Carbon $start, Carbon $end): Builder
     {
         return Transaction::with(['member', 'cashier'])
             ->whereBetween('paid_at', [$start, $end])
             ->where('status', 'paid')
-            ->latest('paid_at')
+            ->latest('paid_at');
+    }
+
+    public function completedTransactions(Carbon $start, Carbon $end, int $limit = 50): Collection
+    {
+        return $this->completedTransactionsQuery($start, $end)
             ->limit($limit)
             ->get();
     }
 
-    public function newMembers(Carbon $start, Carbon $end): Collection
+    public function newMembersQuery(Carbon $start, Carbon $end): Builder
     {
         return Member::whereDate('joined_at', '>=', $start->toDateString())
             ->whereDate('joined_at', '<=', $end->toDateString())
-            ->orderBy('joined_at')
-            ->get();
+            ->orderBy('joined_at');
+    }
+
+    public function newMembers(Carbon $start, Carbon $end): Collection
+    {
+        return $this->newMembersQuery($start, $end)->get();
     }
 
     public function export(string $type, Carbon $start, Carbon $end)

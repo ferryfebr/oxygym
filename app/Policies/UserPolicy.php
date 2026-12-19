@@ -15,7 +15,7 @@ class UserPolicy
     public function view(User $actor, User $subject): bool
     {
         if ($actor->isSuperAdmin()) {
-            return true;
+            return $subject->isOwner();
         }
 
         return $actor->isOwner() && ! $subject->is_hidden;
@@ -29,7 +29,7 @@ class UserPolicy
     public function update(User $actor, User $subject): bool
     {
         if ($actor->isSuperAdmin()) {
-            return true;
+            return $subject->isOwner();
         }
 
         return $actor->isOwner()

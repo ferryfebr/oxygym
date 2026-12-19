@@ -22,6 +22,26 @@ class StorageMonitor
         ];
     }
 
+    public function hostingUsage(?int $quotaMb = null): array
+    {
+        $quotaMb ??= (int) config('monitoring.hosting_quota_mb', 2048);
+        $quotaMb = max(0, $quotaMb);
+        $quotaBytes = $quotaMb * 1024 * 1024;
+        $databaseBytes = array_sum(array_map(fn (array $table) => (int) $table['bytes'], $this->tables()));
+        $storageBytes = $this->folderSize(storage_path());
+        $usedBytes = $databaseBytes + $storageBytes;
+
+        return [
+            'quota_mb' => $quotaMb,
+            'quota_bytes' => $quotaBytes,
+            'used_bytes' => $usedBytes,
+            'database_bytes' => $databaseBytes,
+            'storage_bytes' => $storageBytes,
+            'free_bytes' => max(0, $quotaBytes - $usedBytes),
+            'percent' => $quotaBytes > 0 ? min(100, round(($usedBytes / $quotaBytes) * 100, 1)) : 0,
+        ];
+    }
+
     public function tables(): array
     {
         try {

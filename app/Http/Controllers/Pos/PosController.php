@@ -2,16 +2,14 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Enums\PackageType;
 use App\Enums\PaymentMethod;
 use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ConvertVisitRequest;
 use App\Models\Member;
 use App\Models\Package;
 use App\Models\Product;
 use App\Models\Transaction;
-use App\Models\Visit;
-use App\Services\ActivityLogger;
 use App\Services\ShiftService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,20 +22,45 @@ class PosController extends Controller
 {
     public function __construct(private readonly ShiftService $shifts) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
-        $shift = $this->shifts->openShift($request->user());
+        $shift = $this->shifts->activeShift();
+
+        if (! $shift) {
+            return redirect()
+                ->route('pos.shifts.index')
+                ->with('status', 'Buka shift terlebih dahulu untuk mengakses halaman POS.');
+        }
+
+        if ($shift->cashier_id !== $request->user()->id) {
+            return redirect()
+                ->route('pos.shifts.index')
+                ->withErrors([
+                    'shift' => 'POS tidak dapat diakses karena shift sedang dibuka oleh '
+                        .($shift->cashier?->name ?? 'kasir lain').'.',
+                ]);
+        }
 
         return view('pos.index', [
             'shift' => $shift,
-            'packages' => Package::where('is_active', true)->orderBy('price')->get(),
+            'gymPackages' => Package::where('is_active', true)
+                ->where('type', '!=', PackageType::PT_SESSION)
+                ->orderBy('price')
+                ->get(),
+            'ptPackages' => Package::where('is_active', true)
+                ->where('type', PackageType::PT_SESSION)
+                ->whereNotNull('trainer_id')
+                ->whereHas('trainer', fn ($query) => $query->where('is_active', true))
+                ->with('trainer')
+                ->orderBy('price')
+                ->get(),
             'products' => Product::where('is_active', true)->orderBy('name')->get(),
-            'todayTotal' => $shift
-                ? Transaction::where('shift_id', $shift->id)
-                    ->where('status', TransactionStatus::PAID)
-                    ->where('payment_method', PaymentMethod::CASH)
-                    ->sum('total')
-                : 0,
+            'todayTotal' => Transaction::where('shift_id', $shift->id)
+                ->where('status', TransactionStatus::PAID)
+                ->where('payment_method', PaymentMethod::CASH)
+                ->sum('total'),
+            'backdateEnabled' => config('features.backdate_enabled') && $request->user()->isManagement(),
+            'todayDate' => now()->toDateString(),
         ]);
     }
 
@@ -69,48 +92,10 @@ class PosController extends Controller
                     'end_date' => $membership ? tanggal_indonesia($membership->end_date) : null,
                     'visits_remaining' => $membership?->visits_remaining,
                     'has_active_membership' => $membership !== null,
+                    'has_qualifying_membership' => $member->hasActiveQualifyingMembership(),
                 ];
             });
 
         return response()->json(['data' => $members]);
-    }
-
-    public function convertVisit(ConvertVisitRequest $request, Visit $visit): RedirectResponse
-    {
-        if ($visit->member_id) {
-            return back()->withErrors(['member_id' => 'Kunjungan ini sudah terhubung ke member.']);
-        }
-
-        $member = $request->validated('member_id')
-            ? Member::findOrFail($request->validated('member_id'))
-            : Member::create([
-                'member_code' => Member::nextMemberCode(),
-                'name' => $request->validated('name'),
-                'phone' => $request->validated('phone'),
-                'joined_at' => today(),
-            ]);
-
-        $old = $visit->only(['member_id', 'guest_name', 'guest_phone']);
-
-        $visit->update([
-            'member_id' => $member->id,
-            'guest_name' => null,
-            'guest_phone' => null,
-        ]);
-
-        if (! $request->validated('member_id')) {
-            (new ActivityLogger)->log('activity', 'member.created_from_visit', $member, null, [
-                'member_code' => $member->member_code,
-                'name' => $member->name,
-                'phone' => $member->phone,
-                'visit_id' => $visit->id,
-            ]);
-        }
-
-        (new ActivityLogger)->log('activity', 'visit.converted', $visit, $old, [
-            'member_id' => $member->id,
-        ]);
-
-        return back()->with('status', 'Kunjungan tamu terhubung ke member '.$member->name.'.');
     }
 }

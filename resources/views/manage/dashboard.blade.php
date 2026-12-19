@@ -4,83 +4,100 @@
 @section('page-title', 'Dasbor')
 
 @section('content')
+    @php
+        $presets = [
+            ['label' => 'Hari ini', 'from' => today()->toDateString(), 'to' => today()->toDateString()],
+            ['label' => '7 hari terakhir', 'from' => today()->subDays(6)->toDateString(), 'to' => today()->toDateString()],
+            ['label' => '30 hari terakhir', 'from' => today()->subDays(29)->toDateString(), 'to' => today()->toDateString()],
+            ['label' => 'Bulan ini', 'from' => today()->startOfMonth()->toDateString(), 'to' => today()->toDateString()],
+        ];
+    @endphp
+
     <div class="stack">
+        <x-card>
+            <form method="GET" action="{{ route('manage.dashboard') }}" class="page-toolbar"
+                style="margin-bottom: var(--space-3);">
+                <div class="cluster" style="align-items: flex-end;">
+                    <div class="field">
+                        <label class="field__label" for="from">Dari tanggal</label>
+                        <input id="from" name="from" type="date" class="input" value="{{ $from->toDateString() }}">
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="to">Sampai tanggal</label>
+                        <input id="to" name="to" type="date" class="input" value="{{ $to->toDateString() }}">
+                    </div>
+                    <x-button variant="secondary" type="submit">Terapkan Filter</x-button>
+                    @if ($hasFilter)
+                        <x-button variant="ghost" :href="route('manage.dashboard')">Reset</x-button>
+                    @endif
+                </div>
+
+                <p class="caption text-muted">
+                    Periode aktif<br>
+                    <span class="text-secondary">{{ tanggal_indonesia($from) }} – {{ tanggal_indonesia($to) }}</span>
+                </p>
+            </form>
+
+            <div class="cluster" style="gap: var(--space-2);">
+                <span class="caption text-muted">Pintasan:</span>
+                @foreach ($presets as $preset)
+                    @php
+                        $isActive = $from->toDateString() === $preset['from'] && $to->toDateString() === $preset['to'];
+                    @endphp
+                    <x-button :variant="$isActive ? 'secondary' : 'ghost'"
+                        :href="route('manage.dashboard', ['from' => $preset['from'], 'to' => $preset['to']])">
+                        {{ $preset['label'] }}
+                    </x-button>
+                @endforeach
+            </div>
+        </x-card>
+
         <div class="grid-2">
             <x-card>
-                <p class="stat-label">Omzet hari ini</p>
-                <p class="stat-value num">{{ rupiah($todayRevenue) }}</p>
-                <p class="caption text-muted">{{ $todayTransactions }} transaksi selesai</p>
+                <p class="stat-label">Omzet periode</p>
+                <p class="stat-value num">{{ rupiah($revenue) }}</p>
+                <p class="caption text-muted">{{ tanggal_indonesia($from) }} – {{ tanggal_indonesia($to) }}</p>
             </x-card>
 
             <x-card>
-                <p class="stat-label">Omzet minggu ini</p>
-                <p class="stat-value num">{{ rupiah($weekRevenue) }}</p>
-                <p class="caption text-muted">Senin sampai hari ini</p>
+                <p class="stat-label">Transaksi selesai</p>
+                <p class="stat-value num">{{ number_format($transactionCount, 0, ',', '.') }}</p>
+                <p class="caption text-muted">Rata-rata {{ rupiah($averageRevenue) }} per transaksi</p>
             </x-card>
 
             <x-card>
-                <p class="stat-label">Omzet bulan ini</p>
-                <p class="stat-value num">{{ rupiah($monthRevenue) }}</p>
-                <p class="caption text-muted">Bulan berjalan</p>
+                <p class="stat-label">Member baru di periode</p>
+                <p class="stat-value num">{{ number_format($newMembersInPeriod, 0, ',', '.') }}</p>
+                <p class="caption text-muted">dari {{ number_format($memberCount, 0, ',', '.') }} member terdaftar</p>
             </x-card>
 
             <x-card>
-                <p class="stat-label">Member terdaftar</p>
-                <p class="stat-value num">{{ number_format($memberCount, 0, ',', '.') }}</p>
-                <p class="caption text-muted">{{ $newMembersThisMonth }} baru bulan ini · {{ $expiringCount }} hampir habis</p>
+                <p class="stat-label">Member hampir habis (H-5)</p>
+                <p class="stat-value num">{{ number_format($expiringCount, 0, ',', '.') }}</p>
+                <p class="caption text-muted">Perlu ditindaklanjuti</p>
             </x-card>
         </div>
 
-        @php
-            $chartPoints = collect($sales)->values();
-            $chartMax = max(1, (int) $chartPoints->max('revenue'));
-            $chartWidth = 640;
-            $chartHeight = 200;
-            $chartPadX = 32;
-            $chartTop = 20;
-            $chartBottom = 168;
-            $chartStep = max($chartPoints->count() - 1, 1);
-            $chartLine = $chartPoints->map(function ($row, $index) use ($chartWidth, $chartPadX, $chartTop, $chartBottom, $chartStep, $chartMax) {
-                $x = $chartPadX + ($index / $chartStep) * ($chartWidth - $chartPadX * 2);
-                $y = $chartBottom - (((int) $row->revenue) / $chartMax) * ($chartBottom - $chartTop);
+        <x-card title="Omzet per metode pembayaran">
+            <p class="caption text-muted">
+                Transaksi selesai pada {{ tanggal_indonesia($from) }} – {{ tanggal_indonesia($to) }}.
+            </p>
 
-                return round($x, 1).','.round($y, 1);
-            })->implode(' ');
-            $chartArea = $chartPoints->isNotEmpty()
-                ? $chartPadX.','.$chartBottom.' '.$chartLine.' '.($chartWidth - $chartPadX).','.$chartBottom
-                : '';
-        @endphp
-
-        <x-card title="Grafik omzet 14 hari">
-            @if ($chartPoints->isEmpty())
-                <div class="empty-state">Belum ada data omzet.</div>
-            @else
-                <svg class="chart" viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}" role="img"
-                    aria-label="Grafik omzet 14 hari terakhir">
-                    @for ($i = 0; $i <= 4; $i++)
-                        <line class="chart__grid" x1="{{ $chartPadX }}" x2="{{ $chartWidth - $chartPadX }}"
-                            y1="{{ $chartTop + ($i * ($chartBottom - $chartTop) / 4) }}"
-                            y2="{{ $chartTop + ($i * ($chartBottom - $chartTop) / 4) }}" />
-                    @endfor
-
-                    <polygon class="chart__area" points="{{ $chartArea }}" />
-                    <polyline class="chart__line-weight" points="{{ $chartLine }}" />
-
-                    <text class="chart__axis" x="{{ $chartPadX }}" y="{{ $chartHeight - 8 }}">
-                        {{ tanggal_indonesia($chartPoints->first()->date, 'j M') }}
-                    </text>
-                    <text class="chart__axis" x="{{ $chartWidth - $chartPadX }}" y="{{ $chartHeight - 8 }}"
-                        text-anchor="end">
-                        {{ tanggal_indonesia($chartPoints->last()->date, 'j M Y') }}
-                    </text>
-                </svg>
-
-                <div class="cluster" style="margin-top: var(--space-3);">
-                    <span class="caption text-secondary">Puncak omzet harian {{ rupiah($chartMax) }}</span>
-                    <span class="caption text-muted">Total 14 hari
-                        {{ rupiah($chartPoints->sum('revenue')) }}</span>
-                </div>
-            @endif
+            <div class="grid-3" style="margin-top: var(--space-4);">
+                @foreach ($paymentBreakdown as $row)
+                    <div class="payment-method-card">
+                        <div class="cluster" style="justify-content: space-between; gap: var(--space-2);">
+                            <span class="stat-label">{{ $row['label'] }}</span>
+                            <span class="caption text-muted num">{{ $row['transactions'] }} trx</span>
+                        </div>
+                        <p class="payment-method-card__value num">{{ rupiah($row['revenue']) }}</p>
+                        <div class="payment-method-card__bar" aria-hidden="true">
+                            <span style="width: {{ $row['share'] }}%;"></span>
+                        </div>
+                        <p class="caption text-muted num">{{ number_format($row['share'], 1, ',', '.') }}% dari omzet periode</p>
+                    </div>
+                @endforeach
+            </div>
         </x-card>
 
         <x-card title="Akses cepat">

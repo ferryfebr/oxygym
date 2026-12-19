@@ -58,7 +58,6 @@ class PageSmokeTest extends TestCase
             '/manage/users/create',
             "/manage/users/{$cashier->id}/edit",
             '/manage/members',
-            '/manage/members/create',
             "/manage/members/{$member->id}",
             "/manage/members/{$member->id}/edit",
             '/manage/packages',
@@ -70,17 +69,13 @@ class PageSmokeTest extends TestCase
             '/manage/transactions',
             "/manage/transactions/{$transaction->id}",
             '/manage/trainers',
-            '/manage/trainers/create',
-            "/manage/trainers/{$trainer->id}/edit",
             '/manage/promos',
             '/manage/promos/create',
             "/manage/promos/{$promo->id}/edit",
             '/manage/announcements',
             '/manage/announcements/create',
             "/manage/announcements/{$announcement->id}/edit",
-            '/manage/pt-sessions',
             '/manage/reports',
-            "/manage/pt-sessions?month={$session->starts_at->format('Y-m')}",
         ];
 
         foreach ($pages as $page) {

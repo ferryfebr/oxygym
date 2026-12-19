@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Manage;
 
+use App\Enums\PackageType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTrainerRequest;
 use App\Http\Requests\UpdateTrainerRequest;
@@ -10,29 +11,58 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class TrainerController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View|Response
     {
         $this->authorize('viewAny', Trainer::class);
 
+        $trainers = Trainer::with('user')
+            ->withCount(['members as active_members_count' => fn ($query) => $query->whereNull('ended_at')])
+            ->with(['ptPackages' => fn ($query) => $query
+                ->where('type', PackageType::PT_SESSION)
+                ->orderBy('price')])
+            ->orderBy('name')
+            ->paginate(15);
+
+        $trainerUsersByTrainer = $trainers->getCollection()
+            ->mapWithKeys(fn (Trainer $trainer) => [$trainer->id => $this->trainerUsers($trainer)]);
+
+        $activityTrainer = null;
+        $activitySessions = collect();
+        $activityMonth = now()->format('Y-m');
+        $activityMonthStart = null;
+
+        if ($request->filled('activity')) {
+            $activityTrainer = Trainer::with('user')->findOrFail((int) $request->query('activity'));
+            $activityMonth = $this->normalizeMonth((string) $request->query('month', ''));
+            $activityMonthStart = Carbon::parse($activityMonth.'-01')->startOfMonth();
+            $activitySessions = $activityTrainer->ptSessions()
+                ->with('member')
+                ->whereBetween('starts_at', [$activityMonthStart, $activityMonthStart->copy()->endOfMonth()])
+                ->orderBy('starts_at')
+                ->get();
+
+            if ($request->boolean('fragment')) {
+                return response()->view('manage.trainers._activity-calendar', [
+                    'activitySessions' => $activitySessions,
+                    'activityMonth' => $activityMonth,
+                ]);
+            }
+        }
+
         return view('manage.trainers.index', [
-            'trainers' => Trainer::with('user')
-                ->withCount(['members as active_members_count' => fn ($query) => $query->whereNull('ended_at')])
-                ->orderBy('name')
-                ->paginate(15),
-        ]);
-    }
-
-    public function create(): View
-    {
-        $this->authorize('create', Trainer::class);
-
-        return view('manage.trainers.form', [
-            'trainer' => new Trainer(['is_active' => true]),
+            'trainers' => $trainers,
             'trainerUsers' => $this->trainerUsers(),
+            'trainerUsersByTrainer' => $trainerUsersByTrainer,
+            'activityTrainer' => $activityTrainer,
+            'activitySessions' => $activitySessions,
+            'activityMonth' => $activityMonth,
+            'activityMonthStart' => $activityMonthStart,
         ]);
     }
 
@@ -52,16 +82,6 @@ class TrainerController extends Controller
         ]));
 
         return redirect()->route('manage.trainers.index')->with('status', 'PT berhasil ditambahkan.');
-    }
-
-    public function edit(Trainer $trainer): View
-    {
-        $this->authorize('update', $trainer);
-
-        return view('manage.trainers.form', [
-            'trainer' => $trainer,
-            'trainerUsers' => $this->trainerUsers($trainer),
-        ]);
     }
 
     public function update(UpdateTrainerRequest $request, Trainer $trainer): RedirectResponse
@@ -98,6 +118,21 @@ class TrainerController extends Controller
         ]), ['reason' => $reason]);
 
         return redirect()->route('manage.trainers.index')->with('status', 'PT dinonaktifkan.');
+    }
+
+    private function normalizeMonth(string $value): string
+    {
+        if (! preg_match('/^\d{4}-\d{2}$/', $value)) {
+            return now()->format('Y-m');
+        }
+
+        try {
+            $date = Carbon::createFromFormat('Y-m', $value);
+        } catch (\Throwable) {
+            return now()->format('Y-m');
+        }
+
+        return $date && $date->format('Y-m') === $value ? $value : now()->format('Y-m');
     }
 
     private function trainerUsers(?Trainer $current = null)

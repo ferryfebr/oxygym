@@ -9,6 +9,8 @@
   --border-subtle: #1F1F23;
   --border-default: #2A2A30;
   --border-strong: #3E3E46;
+  --border-outline: rgba(245, 245, 245, 0.32);
+  --border-outline-strong: rgba(245, 245, 245, 0.5);
 
   /* Teks */
   --text-primary: #F5F5F5;
@@ -21,6 +23,11 @@
   --silver-300: #C9CBD1;
   --silver-500: #8E9097;
   --silver-gradient: linear-gradient(135deg, #FFFFFF 0%, #C9CBD1 45%, #8E9097 100%);
+  --tier-gold-gradient: linear-gradient(135deg, #FFF3C4 0%, #E5B454 45%, #9A6F1D 100%);
+  --tier-platinum-gradient: linear-gradient(135deg, #EDE4FF 0%, #9B7BEA 38%, #4B2E9B 70%, #1E143D 100%);
+  --tier-expired-bg: linear-gradient(135deg, #17171B 0%, #0A0A0B 100%);
+  --text-on-tier-light: #0A0A0B;
+  --text-on-tier-dark: #F5F5F5;
 
   /* Status (hanya untuk makna, bukan dekorasi) */
   --success: #5FCF8F;

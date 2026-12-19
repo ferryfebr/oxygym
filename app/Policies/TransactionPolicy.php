@@ -37,4 +37,9 @@ class TransactionPolicy
     {
         return $actor->isManagement();
     }
+
+    public function manageMemberAccount(User $actor, Transaction $transaction): bool
+    {
+        return $actor->isManagement() || $transaction->cashier_id === $actor->id;
+    }
 }

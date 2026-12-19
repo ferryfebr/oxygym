@@ -11,7 +11,22 @@
             @if ($showTrainer)
                 <td data-label="PT">{{ $session->trainer->name }}</td>
             @endif
-            <td data-label="Member">{{ $session->member->name }}</td>
+            <td data-label="Member">
+                <div class="cluster" style="gap: var(--space-2);">
+                    <span>{{ $session->member->name }}</span>
+                    @if ($session->member->phone)
+                        <a class="icon-btn wa-icon" href="{{ whatsapp_url($session->member->phone) }}" target="_blank"
+                            rel="noopener noreferrer" aria-label="Hubungi {{ $session->member->name }} via WhatsApp"
+                            title="Chat WhatsApp {{ $session->member->name }}">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-4-.9L3 21l1.9-4.9A8.4 8.4 0 1 1 21 11.5Z" />
+                                <path d="M8.5 10.5c.5 2.5 2.5 4.5 5 5l1.2-1.2-2-1-.8.8a5.5 5.5 0 0 1-2.5-2.5l.8-.8-1-2-1.2 1.2Z" />
+                            </svg>
+                        </a>
+                    @endif
+                </div>
+            </td>
             <td data-label="Status">
                 @if ($session->status === App\Enums\PtSessionStatus::DONE)
                     <x-badge status="active" label="SELESAI" />
@@ -27,7 +42,7 @@
                 @if ($session->status === App\Enums\PtSessionStatus::SCHEDULED)
                     <div class="table-actions">
                         <x-button variant="ghost" @click="$store.modals.open('edit-session-{{ $session->id }}')">
-                            Ubah
+                            Reschedule
                         </x-button>
 
                         <form method="POST" action="{{ route($routePrefix . '.done', $session) }}">
@@ -56,16 +71,17 @@
 
 @foreach ($sessions as $session)
     @if ($session->status === App\Enums\PtSessionStatus::SCHEDULED)
-        <x-modal name="edit-session-{{ $session->id }}" title="Ubah sesi PT">
+        <x-modal name="edit-session-{{ $session->id }}" title="Reschedule sesi PT"
+            description="Pilih jadwal pengganti. Jadwal baru dicek agar tidak tumpang tindih.">
             <form id="edit-session-form-{{ $session->id }}" method="POST"
                 action="{{ route($routePrefix . '.update', $session) }}" class="stack" style="gap: var(--space-4);">
                 @csrf
                 @method('PUT')
 
                 <div class="grid-2">
-                    <x-input name="starts_at" label="Mulai" type="datetime-local"
+                    <x-input name="starts_at" :id="'edit-starts-'.$session->id" label="Mulai" type="datetime-local"
                         :value="$session->starts_at->format('Y-m-d\TH:i')" required />
-                    <x-input name="ends_at" label="Selesai" type="datetime-local"
+                    <x-input name="ends_at" :id="'edit-ends-'.$session->id" label="Selesai" type="datetime-local"
                         :value="$session->ends_at->format('Y-m-d\TH:i')" required />
                 </div>
 
@@ -80,7 +96,7 @@
 
             <x-slot:footer>
                 <x-button variant="secondary" @click="$store.modals.close('edit-session-{{ $session->id }}')">Batal</x-button>
-                <x-button variant="primary" type="submit" form="edit-session-form-{{ $session->id }}">Simpan</x-button>
+                <x-button variant="primary" type="submit" form="edit-session-form-{{ $session->id }}">Simpan jadwal</x-button>
             </x-slot:footer>
         </x-modal>
     @endif

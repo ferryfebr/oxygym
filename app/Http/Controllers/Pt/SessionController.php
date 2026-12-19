@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Pt;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\StorePtSessionRequest;
+use App\Http\Requests\StoreTrainingRequest;
 use App\Models\Member;
 use App\Models\PtSession;
 use App\Models\Trainer;
@@ -28,89 +28,41 @@ class SessionController extends Controller
             ->whereBetween('starts_at', [$start, $end])
             ->orderBy('starts_at')
             ->get();
+        $members = $this->boundMembers($trainer);
+        $memberQuotas = $members->mapWithKeys(fn (Member $member) => [
+            $member->id => $member->activePtMembership()?->visits_remaining,
+        ])->all();
 
         return view('trainer.sessions.index', [
             'trainer' => $trainer,
             'sessions' => $sessions,
             'month' => $month,
-            'members' => $this->boundMembers($trainer),
+            'members' => $members,
+            'memberQuotas' => $memberQuotas,
             'routePrefix' => 'trainer.sessions',
         ]);
     }
 
-    public function store(StorePtSessionRequest $request): RedirectResponse
+    public function store(StoreTrainingRequest $request): RedirectResponse
     {
         $trainer = $this->trainer($request);
-        $member = $this->boundMember($request, $trainer);
+        $member = Member::findOrFail($request->validated('member_id'));
+
+        if (! $trainer->manages($member)) {
+            abort(403, 'Member bukan binaan aktif Anda.');
+        }
+
+        $today = today()->toDateString();
+        $startsAt = Carbon::parse($today.' '.$request->validated('start_time'));
+        $endsAt = Carbon::parse($today.' '.$request->validated('end_time'));
 
         try {
-            $this->sessions->create(
-                $trainer,
-                $member,
-                Carbon::parse($request->validated('starts_at')),
-                Carbon::parse($request->validated('ends_at')),
-                $request->validated('notes'),
-                $request->user(),
-            );
+            $this->sessions->logTraining($trainer, $member, $startsAt, $endsAt, $request->user());
         } catch (\DomainException $exception) {
-            return back()->withErrors(['starts_at' => $exception->getMessage()])->withInput();
+            return back()->withErrors(['start_time' => $exception->getMessage()])->withInput();
         }
 
-        return back()->with('status', 'Sesi PT dibuat.');
-    }
-
-    public function update(StorePtSessionRequest $request, PtSession $ptSession): RedirectResponse
-    {
-        $this->authorize('update', $ptSession);
-        $trainer = $this->trainer($request);
-
-        if ($ptSession->trainer_id !== $trainer->id) {
-            abort(404);
-        }
-
-        try {
-            $this->sessions->update(
-                $ptSession,
-                Carbon::parse($request->validated('starts_at')),
-                Carbon::parse($request->validated('ends_at')),
-                $request->validated('notes'),
-                $request->user(),
-            );
-        } catch (\DomainException $exception) {
-            return back()->withErrors(['starts_at' => $exception->getMessage()])->withInput();
-        }
-
-        return back()->with('status', 'Sesi PT diperbarui.');
-    }
-
-    public function cancel(Request $request, PtSession $ptSession): RedirectResponse
-    {
-        $this->authorize('update', $ptSession);
-
-        if ($ptSession->trainer_id !== $this->trainer($request)->id) {
-            abort(404);
-        }
-
-        $this->sessions->cancel($ptSession, $request->user());
-
-        return back()->with('status', 'Sesi PT dibatalkan.');
-    }
-
-    public function done(Request $request, PtSession $ptSession): RedirectResponse
-    {
-        $this->authorize('update', $ptSession);
-
-        if ($ptSession->trainer_id !== $this->trainer($request)->id) {
-            abort(404);
-        }
-
-        try {
-            $this->sessions->done($ptSession, $request->user());
-        } catch (\DomainException $exception) {
-            return back()->withErrors(['session' => $exception->getMessage()]);
-        }
-
-        return back()->with('status', 'Sesi PT ditandai selesai.');
+        return back()->with('status', 'Latihan member berhasil dicatat.');
     }
 
     private function trainer(Request $request): Trainer
@@ -121,17 +73,6 @@ class SessionController extends Controller
     private function boundMembers(Trainer $trainer)
     {
         return $trainer->activeMembers()->get()->pluck('member');
-    }
-
-    private function boundMember(Request $request, Trainer $trainer): Member
-    {
-        $member = Member::findOrFail($request->validated('member_id'));
-
-        if (! $trainer->manages($member)) {
-            abort(403, 'Member bukan binaan aktif Anda.');
-        }
-
-        return $member;
     }
 
     private function month(Request $request): string

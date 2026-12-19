@@ -30,7 +30,9 @@ class PackageController extends Controller
     {
         $this->authorize('create', Package::class);
 
-        return view('manage.packages.form', ['package' => new Package(['is_active' => true])]);
+        return view('manage.packages.form', [
+            'package' => new Package(['is_active' => true, 'auto_register_member' => false]),
+        ]);
     }
 
     public function store(StorePackageRequest $request): RedirectResponse
@@ -38,7 +40,7 @@ class PackageController extends Controller
         $package = Package::create($this->payload($request));
 
         (new ActivityLogger)->log('activity', 'package.created', $package, null, $package->only([
-            'name', 'type', 'price', 'is_active',
+            'name', 'type', 'price', 'is_active', 'auto_register_member',
         ]));
 
         return redirect()->route('manage.packages.index')->with('status', 'Paket berhasil dibuat.');
@@ -57,11 +59,11 @@ class PackageController extends Controller
         $this->authorize('update', $package);
         abort_if($package->type === PackageType::PT_SESSION, 404);
 
-        $old = $package->only(['name', 'type', 'duration_days', 'visit_quota', 'valid_days', 'price', 'is_active']);
+        $old = $package->only(['name', 'type', 'duration_days', 'visit_quota', 'valid_days', 'price', 'is_active', 'auto_register_member']);
         $package->update($this->payload($request));
 
         (new ActivityLogger)->log('activity', 'package.updated', $package, $old, $package->only([
-            'name', 'type', 'duration_days', 'visit_quota', 'valid_days', 'price', 'is_active',
+            'name', 'type', 'duration_days', 'visit_quota', 'valid_days', 'price', 'is_active', 'auto_register_member',
         ]));
 
         return redirect()->route('manage.packages.index')->with('status', 'Paket diperbarui.');
@@ -101,6 +103,7 @@ class PackageController extends Controller
                 : null,
             'price' => $data['price'],
             'is_active' => $request->boolean('is_active'),
+            'auto_register_member' => $request->boolean('auto_register_member'),
         ];
     }
 }

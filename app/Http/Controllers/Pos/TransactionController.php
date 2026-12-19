@@ -2,45 +2,40 @@
 
 namespace App\Http\Controllers\Pos;
 
-use App\Enums\Role;
-use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VoidTransactionRequest;
 use App\Models\Transaction;
 use App\Services\PosService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class TransactionController extends Controller
 {
     public function index(Request $request): View
     {
-        $user = $request->user();
-        $isCashier = $user->role === Role::CASHIER;
+        $this->authorize('viewAny', Transaction::class);
+
+        $from = $request->date('from');
+        $to = $request->date('to');
 
         $transactions = Transaction::query()
             ->with(['member', 'cashier'])
-            ->when($isCashier, fn ($query) => $query
-                ->where('cashier_id', $user->id)
-                ->whereDate('paid_at', today()))
-            ->when(! $isCashier && $request->string('status')->toString(), fn ($query, $status) => $query->where('status', $status))
+            ->when($from, fn ($query) => $query->whereDate('paid_at', '>=', $from))
+            ->when($to, fn ($query) => $query->whereDate('paid_at', '<=', $to))
+            ->when($request->string('status')->toString(), fn ($query, $status) => $query->where('status', $status))
             ->latest('paid_at')
-            ->paginate(20)
+            ->paginate(25)
             ->withQueryString();
-
-        $todayRevenue = $isCashier
-            ? (int) Transaction::query()
-                ->where('cashier_id', $user->id)
-                ->where('status', TransactionStatus::PAID)
-                ->whereDate('paid_at', today())
-                ->sum('total')
-            : null;
 
         return view('pos.transactions.index', [
             'transactions' => $transactions,
-            'isCashier' => $isCashier,
-            'todayRevenue' => $todayRevenue,
+            'from' => $from,
+            'to' => $to,
+            'today' => Carbon::today(),
+            'weekStart' => Carbon::today()->startOfWeek(),
+            'monthStart' => Carbon::today()->startOfMonth(),
         ]);
     }
 
@@ -63,6 +58,6 @@ class TransactionController extends Controller
             return back()->withErrors(['reason' => $exception->getMessage()]);
         }
 
-        return back()->with('status', 'Transaksi '.$transaction->code.' di-void.');
+        return back()->with('status', 'Transaksi '.$transaction->code.' dibatalkan.');
     }
 }

@@ -55,11 +55,25 @@
                         :error="$errors->first('price')" required />
                 </div>
 
-                <label class="cluster caption text-secondary">
-                    <input type="checkbox" name="is_active" value="1"
-                        @checked(old('is_active', $package->exists ? $package->is_active : true))>
-                    Paket aktif dan tampil di POS
-                </label>
+                <div class="stack" style="gap: var(--space-2);">
+                    <label class="cluster caption text-secondary">
+                        <input type="checkbox" name="is_active" value="1"
+                            @checked(old('is_active', $package->exists ? $package->is_active : true))>
+                        Paket aktif dan tampil di POS
+                    </label>
+
+                    <label class="cluster caption text-secondary">
+                        <input type="checkbox" name="auto_register_member" value="1"
+                            @checked(old('auto_register_member', $package->exists ? $package->auto_register_member : false))>
+                        Otomatis jadi member setelah checkout
+                    </label>
+
+                    <p class="caption text-muted" style="max-width: 68ch;">
+                        Jika aktif, paket ini bisa dibeli tanpa memilih member dan POS akan membuat data member baru
+                        setelah pembayaran. Jika nonaktif, kasir harus memilih member yang sudah terdaftar terlebih
+                        dahulu.
+                    </p>
+                </div>
 
                 <div class="form-actions">
                     <x-button variant="secondary" :href="route('manage.packages.index')">Batal</x-button>

@@ -23,8 +23,12 @@
 
     @php($portalShell = in_array(auth()->user()?->role, [\App\Enums\Role::MEMBER, \App\Enums\Role::TRAINER], true))
 
-    <div class="app-shell @if ($portalShell) app-shell--portal @endif" x-data="{ collapsed: false }">
-        <aside id="app-sidebar" class="sidebar" :class="{ 'sidebar--collapsed': collapsed }"
+    <div class="app-shell @if ($portalShell) app-shell--portal @endif"
+        x-data="{ mobileOpen: false }" @keydown.escape.window="mobileOpen = false">
+        <div class="sidebar-backdrop" x-show="mobileOpen" x-cloak @click="mobileOpen = false" aria-hidden="true"></div>
+
+        <aside id="app-sidebar" class="sidebar"
+            :class="{ 'sidebar--open': mobileOpen }"
             aria-label="Navigasi utama">
             <div class="sidebar__header">
                 <div class="brand">
@@ -39,6 +43,13 @@
                         <p class="brand__tagline">Breathe. Train. Evolve.</p>
                     </div>
                 </div>
+
+                <button type="button" class="icon-btn sidebar-close" aria-label="Tutup menu"
+                    @click="mobileOpen = false">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    </svg>
+                </button>
             </div>
 
             <nav class="sidebar__nav">
@@ -55,9 +66,9 @@
         <div class="app-main">
             <header class="topbar">
                 <div class="topbar__start">
-                    <button type="button" class="icon-btn sidebar-toggle" aria-label="Ciutkan sidebar"
-                        aria-controls="app-sidebar" :aria-expanded="(!collapsed).toString()"
-                        @click="collapsed = !collapsed">
+                    <button type="button" class="icon-btn mobile-menu-toggle" aria-label="Buka menu navigasi"
+                        aria-controls="app-sidebar" :aria-expanded="mobileOpen.toString()"
+                        @click="mobileOpen = true">
                         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                             <path d="M2 5h14M2 9h14M2 13h9" stroke="currentColor" stroke-width="1.5"
                                 stroke-linecap="round" />

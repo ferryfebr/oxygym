@@ -20,6 +20,7 @@ class UserController extends Controller
 
         $users = User::query()
             ->visibleTo(request()->user())
+            ->whereIn('role', [Role::OWNER, Role::CASHIER])
             ->orderBy('name')
             ->paginate(15);
 
@@ -43,11 +44,12 @@ class UserController extends Controller
 
         $user = User::create([
             'name' => $data['name'],
+            'username' => $data['username'],
             'email' => $data['email'],
             'password' => $data['password'],
             'role' => $role,
             'is_active' => $request->boolean('is_active', true),
-            'is_hidden' => $role === Role::SUPER_ADMIN,
+            'is_hidden' => false,
             'must_change_password' => true,
         ]);
 
@@ -79,10 +81,11 @@ class UserController extends Controller
 
         $subject->fill([
             'name' => $data['name'],
+            'username' => $data['username'],
             'email' => $data['email'],
             'role' => Role::from($data['role']),
             'is_active' => $request->boolean('is_active'),
-            'is_hidden' => Role::from($data['role']) === Role::SUPER_ADMIN,
+            'is_hidden' => false,
         ]);
 
         if (! empty($data['password'])) {
@@ -135,15 +138,12 @@ class UserController extends Controller
     {
         return User::query()
             ->visibleTo(request()->user())
+            ->whereIn('role', [Role::OWNER, Role::CASHIER])
             ->findOrFail($id);
     }
 
     private function assignableRoles(User $actor): array
     {
-        if ($actor->isSuperAdmin()) {
-            return Role::cases();
-        }
-
-        return [Role::CASHIER, Role::TRAINER, Role::MEMBER];
+        return [Role::CASHIER];
     }
 }

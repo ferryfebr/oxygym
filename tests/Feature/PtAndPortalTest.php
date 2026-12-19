@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\MembershipStatus;
 use App\Enums\PackageType;
 use App\Enums\PtSessionStatus;
+use App\Enums\Role;
 use App\Models\Announcement;
 use App\Models\Member;
 use App\Models\Membership;
@@ -15,6 +16,7 @@ use App\Models\PtSession;
 use App\Models\Trainer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -22,20 +24,30 @@ class PtAndPortalTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_owner_can_create_trainer_profile_and_assign_member(): void
+    public function test_owner_can_create_trainer_account_and_assign_member(): void
     {
         $owner = User::factory()->owner()->create(['must_change_password' => false]);
-        $trainerUser = User::factory()->trainer()->create();
         $member = Member::factory()->create();
 
         $this->actingAs($owner)->post('/manage/trainers', [
-            'user_id' => $trainerUser->id,
             'name' => 'PT Baru',
+            'email' => 'pt.baru@example.test',
+            'username' => 'PT.Baru',
+            'password' => 'ptbaru12345',
+            'password_confirmation' => 'ptbaru12345',
             'phone' => '081200001111',
             'is_active' => '1',
         ])->assertRedirect('/manage/trainers');
 
-        $trainer = Trainer::where('user_id', $trainerUser->id)->firstOrFail();
+        $trainer = Trainer::where('name', 'PT Baru')->firstOrFail();
+        $trainerUser = $trainer->user;
+
+        $this->assertNotNull($trainerUser);
+        $this->assertSame('pt.baru', $trainerUser->username);
+        $this->assertSame('pt.baru@example.test', $trainerUser->email);
+        $this->assertSame(Role::TRAINER, $trainerUser->role);
+        $this->assertTrue($trainerUser->must_change_password);
+        $this->assertTrue(Hash::check('ptbaru12345', $trainerUser->password));
 
         $this->actingAs($owner)->post("/manage/members/{$member->id}/trainers", [
             'trainer_id' => $trainer->id,
@@ -46,6 +58,41 @@ class PtAndPortalTest extends TestCase
             'trainer_id' => $trainer->id,
             'ended_at' => null,
         ]);
+    }
+
+    public function test_owner_can_update_trainer_account_from_trainer_page(): void
+    {
+        $owner = User::factory()->owner()->create(['must_change_password' => false]);
+        $trainerUser = User::factory()->trainer()->create([
+            'name' => 'PT Lama',
+            'username' => 'pt.lama',
+            'email' => 'pt.lama@example.test',
+            'password' => 'password',
+        ]);
+        $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
+
+        $this->actingAs($owner)->get('/manage/trainers')
+            ->assertOk()
+            ->assertSee('Username')
+            ->assertSee('Akun login PT');
+
+        $this->actingAs($owner)->put("/manage/trainers/{$trainer->id}", [
+            'name' => 'PT Diubah',
+            'email' => 'pt.baru@example.test',
+            'username' => 'PT.Baru',
+            'password' => 'passwordBaru123',
+            'password_confirmation' => 'passwordBaru123',
+            'phone' => '081200002222',
+            'is_active' => '1',
+        ])->assertRedirect('/manage/trainers');
+
+        $trainerUser->refresh();
+        $this->assertSame('PT Diubah', $trainerUser->name);
+        $this->assertSame('pt.baru', $trainerUser->username);
+        $this->assertSame('pt.baru@example.test', $trainerUser->email);
+        $this->assertTrue(Hash::check('passwordBaru123', $trainerUser->password));
+        $this->assertTrue($trainerUser->must_change_password);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'trainer.account_updated']);
     }
 
     public function test_trainer_only_sees_bound_active_members(): void
@@ -68,6 +115,37 @@ class PtAndPortalTest extends TestCase
 
         $this->actingAs($trainerUser)->get("/trainer/members/{$bound->id}")->assertOk();
         $this->actingAs($trainerUser)->get("/trainer/members/{$unbound->id}")->assertNotFound();
+    }
+
+    public function test_pt_training_form_uses_24_hour_time_input(): void
+    {
+        $trainerUser = User::factory()->trainer()->create();
+        $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
+        $member = Member::factory()->create();
+        MemberTrainer::create([
+            'member_id' => $member->id,
+            'trainer_id' => $trainer->id,
+            'started_at' => today(),
+        ]);
+
+        $this->actingAs($trainerUser)->get('/trainer/dashboard')
+            ->assertOk()
+            ->assertDontSee('type="time"', false)
+            ->assertDontSee('training-time', false)
+            ->assertSee('timePicker24', false)
+            ->assertSee('time-picker__control', false)
+            ->assertSee('time-picker__popover', false)
+            ->assertSee('name="start_time"', false)
+            ->assertSee('value="15:00"', false)
+            ->assertSee('value="16:00"', false)
+            ->assertSee('training-form__time', false)
+            ->assertSee('Format 24 jam (00:00–23:59).');
+
+        $this->actingAs($trainerUser)->post('/trainer/sessions', [
+            'member_id' => $member->id,
+            'start_time' => '23:00',
+            'end_time' => '23:59',
+        ])->assertSessionHasErrors('start_time');
     }
 
     public function test_trainer_logs_training_today_and_quota_decrements_once(): void
@@ -117,6 +195,50 @@ class PtAndPortalTest extends TestCase
             'end_time' => '11:30',
         ])->assertRedirect();
         $this->assertSame(6, $membership->fresh()->visits_remaining);
+
+        $appJs = file_get_contents(resource_path('js/app.js'));
+        $this->assertStringContainsString('slice(3, 5)', $appJs);
+        $this->assertStringNotContainsString('slice(3, 2)', $appJs);
+    }
+
+    public function test_trainer_can_log_multiple_members_at_same_time(): void
+    {
+        $trainerUser = User::factory()->trainer()->create();
+        $trainer = Trainer::factory()->state(['user_id' => $trainerUser->id])->create();
+        $package = Package::factory()->ptSession(8)->create();
+        $members = collect(['Member Pertama', 'Member Kedua'])->map(function (string $name) use ($trainer, $package) {
+            $member = Member::factory()->create(['name' => $name]);
+            MemberTrainer::create([
+                'member_id' => $member->id,
+                'trainer_id' => $trainer->id,
+                'started_at' => today(),
+            ]);
+            $membership = Membership::create([
+                'member_id' => $member->id,
+                'package_id' => $package->id,
+                'start_date' => today(),
+                'end_date' => today()->addDays(60),
+                'visits_remaining' => 8,
+                'status' => MembershipStatus::ACTIVE,
+            ]);
+
+            return [$member, $membership];
+        });
+
+        foreach ($members as [$member]) {
+            $this->actingAs($trainerUser)->post('/trainer/sessions', [
+                'member_id' => $member->id,
+                'start_time' => '15:00',
+                'end_time' => '16:00',
+            ])->assertRedirect();
+        }
+
+        $this->assertDatabaseCount('pt_sessions', 2);
+        $this->assertSame(2, PtSession::whereTime('starts_at', '15:00:00')->count());
+
+        foreach ($members as [, $membership]) {
+            $this->assertSame(7, $membership->fresh()->visits_remaining);
+        }
     }
 
     public function test_trainer_cannot_log_training_without_quota_or_for_unbound_member(): void

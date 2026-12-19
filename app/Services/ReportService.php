@@ -97,7 +97,8 @@ class ReportService
         return Transaction::with(['member', 'cashier'])
             ->whereBetween('paid_at', [$start, $end])
             ->where('status', 'paid')
-            ->latest('paid_at');
+            ->latest('paid_at')
+            ->orderBy('id');
     }
 
     public function completedTransactions(Carbon $start, Carbon $end, int $limit = 50): Collection

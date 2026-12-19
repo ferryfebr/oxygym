@@ -905,6 +905,29 @@ button.calendar__event:hover {
     border-bottom: 1px solid var(--border-subtle);
 }
 
+.icon-btn.mobile-menu-toggle,
+.icon-btn.sidebar-close {
+    display: none;
+}
+
+.sidebar-close {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(0, 0, 0, 0.65);
+}
+
+@media (min-width: 1024px) {
+    .sidebar-backdrop {
+        display: none !important;
+    }
+}
+
 .sidebar__nav {
     display: flex;
     flex: 1;
@@ -1495,6 +1518,62 @@ button.calendar__event:hover {
         justify-content: center;
         padding: 0;
     }
+
+    /* Owner/kasir: sidebar menjadi drawer yang dibuka lewat tombol hamburger. */
+    .app-shell:not(.app-shell--portal) .sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        flex-basis: 320px;
+        width: 320px;
+        max-width: calc(100vw - 32px);
+        height: 100vh;
+        height: 100dvh;
+        transform: translateX(-100%);
+        transition: transform var(--dur-base) var(--ease);
+        box-shadow: var(--shadow-pop);
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar--open {
+        transform: translateX(0);
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar .brand {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar .brand__text {
+        display: block;
+        min-width: 0;
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar .brand__tagline {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar .nav-label {
+        display: inline;
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar__header {
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: var(--space-5) var(--space-4) var(--space-5) var(--space-5);
+    }
+
+    .app-shell:not(.app-shell--portal) .sidebar__nav .nav-item {
+        justify-content: flex-start;
+        padding: 0 var(--space-3);
+    }
+
+    .app-shell:not(.app-shell--portal) .mobile-menu-toggle,
+    .app-shell:not(.app-shell--portal) .sidebar-close {
+        display: inline-flex;
+    }
 }
 
 @media (max-width: 639px) {
@@ -1506,17 +1585,13 @@ button.calendar__event:hover {
         position: fixed;
         top: 0;
         right: 0;
-        left: 72px;
+        left: 0;
         z-index: 30;
         height: 56px;
         padding: 0 var(--space-3);
         background-color: var(--bg-base);
         border-bottom: 1px solid var(--border-subtle);
         isolation: isolate;
-    }
-
-    .app-shell--portal .topbar {
-        left: 0;
     }
 
     .content {
@@ -2823,6 +2898,128 @@ button.calendar__event:hover {
     }
 }
 
+/* Form latihan PT dan pemilih jam 24 jam */
+
+.training-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-4);
+}
+
+.training-form__member {
+    flex: 1 1 260px;
+    max-width: 380px;
+}
+
+.training-form__time {
+    flex: 0 0 140px;
+    width: 140px;
+    max-width: 100%;
+}
+
+.time-picker {
+    position: relative;
+}
+
+.time-picker__control-wrap {
+    position: relative;
+}
+
+.time-picker__control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+}
+
+.time-picker__control svg {
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.time-picker__popover {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    z-index: 40;
+    width: 220px;
+    overflow: hidden;
+    border: 1px solid var(--border-outline);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-pop);
+}
+
+.training-form__time:last-child .time-picker__popover {
+    left: auto;
+    right: 0;
+}
+
+.time-picker__columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border-subtle);
+}
+
+.time-picker__column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--bg-elevated);
+}
+
+.time-picker__heading {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.time-picker__list {
+    display: flex;
+    flex-direction: column;
+    height: 220px;
+    overflow-y: auto;
+    padding: var(--space-2);
+  }
+
+.time-picker__option {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    text-align: center;
+}
+
+.time-picker__option:hover {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+}
+
+.time-picker__option.is-selected {
+    border-color: var(--border-outline);
+    background: var(--silver-gradient);
+    color: var(--text-on-inverse);
+    font-weight: 600;
+}
+
 /* Outline terang untuk kartu & bidang agar lebih mudah terlihat */
 
 .card,
@@ -2953,6 +3150,12 @@ button.calendar__event:hover {
     color: var(--text-secondary);
 }
 
+.member-card--not_member {
+    border-color: var(--border-outline);
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+}
+
 .member-card__tier {
     font-size: 11px;
     line-height: 16px;
@@ -2961,7 +3164,8 @@ button.calendar__event:hover {
     text-transform: uppercase;
 }
 
-.member-card--expired .member-card__tier {
+.member-card--expired .member-card__tier,
+.member-card--not_member .member-card__tier {
     color: var(--text-muted);
 }
 

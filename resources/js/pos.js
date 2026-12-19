@@ -64,6 +64,10 @@ Alpine.data('posCart', (initial) => ({
         return this.items.some((item) => item.type === 'package' && ! item.requires_member);
     },
 
+    get hasAutoRegisterPackage() {
+        return this.items.some((item) => item.type === 'package' && item.auto_register_member);
+    },
+
     get hasQualifyingGymPackage() {
         return this.items.some((item) => item.type === 'package' && item.qualifies_membership);
     },
@@ -73,7 +77,7 @@ Alpine.data('posCart', (initial) => ({
     },
 
     get isNewMemberMode() {
-        return ! this.member && this.hasQualifyingGymPackage;
+        return ! this.member && this.hasAutoRegisterPackage;
     },
 
     get canBuyPt() {
@@ -82,17 +86,16 @@ Alpine.data('posCart', (initial) => ({
 
     get needsMember() {
         return ! this.member
-            && ! this.hasQualifyingGymPackage
+            && ! this.hasAutoRegisterPackage
             && this.items.some((item) => item.type === 'package' && item.requires_member);
     },
 
     get needsNewMemberIdentity() {
-        return this.isNewMemberMode
-            && (this.guestName.trim() === '' || this.guestPhone.trim() === '');
+        return this.isNewMemberMode && this.guestName.trim() === '';
     },
 
     get needsGuestIdentity() {
-        if (this.member || this.hasQualifyingGymPackage || ! this.hasGuestPackage) {
+        if (this.member || this.hasAutoRegisterPackage || ! this.hasGuestPackage) {
             return false;
         }
 
@@ -105,7 +108,7 @@ Alpine.data('posCart', (initial) => ({
         }
 
         if (this.needsNewMemberIdentity) {
-            return 'Isi nama dan nomor HP calon member untuk paket gym minimal 1 bulan.';
+            return 'Isi nama calon member untuk paket gym minimal 1 bulan. Nomor HP opsional dan bisa ditambahkan nanti.';
         }
 
         if (this.needsGuestIdentity) {
@@ -129,6 +132,10 @@ Alpine.data('posCart', (initial) => ({
         return ! this.cartPtTrainerId || String(this.cartPtTrainerId) === String(trainerId);
     },
 
+    isPackageLocked(entity) {
+        return Boolean(entity.locked_without_member) && ! this.member;
+    },
+
     qtyInCart(type, id) {
         return this.items.find((item) => item.type === type && item.id === id)?.qty ?? 0;
     },
@@ -143,6 +150,10 @@ Alpine.data('posCart', (initial) => ({
     },
 
     addItem(type, entity) {
+        if (type === 'package' && this.isPackageLocked(entity)) {
+            return;
+        }
+
         if (type === 'package' && entity.type_package === 'pt_session') {
             if (! this.canBuyPt) {
                 return;
@@ -176,6 +187,7 @@ Alpine.data('posCart', (initial) => ({
             qty: 1,
             max_stock: entity.stock ?? null,
             requires_member: entity.requires_member ?? false,
+            auto_register_member: entity.auto_register_member ?? false,
             qualifies_membership: entity.qualifies_membership ?? false,
             type_package: entity.type_package ?? (type === 'package' ? entity.type : null),
             trainer_id: entity.trainer_id ?? null,
@@ -259,6 +271,7 @@ Alpine.data('posCart', (initial) => ({
             active: 'AKTIF',
             expiring: 'HAMPIR HABIS',
             expired: 'KEDALUWARSA',
+            not_member: 'BELUM MEMBER',
         }[status] ?? 'KEDALUWARSA';
     },
 
@@ -267,6 +280,7 @@ Alpine.data('posCart', (initial) => ({
             active: 'badge--success',
             expiring: 'badge--warning',
             expired: 'badge--danger',
+            not_member: 'badge--info',
         }[status] ?? 'badge--danger';
     },
 }));

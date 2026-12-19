@@ -114,4 +114,6 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'login_path' => env('LOGIN_PATH', 'o9x4k7m2v8q1c6f3'),
+
 ];

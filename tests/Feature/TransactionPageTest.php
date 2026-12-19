@@ -24,7 +24,7 @@ class TransactionPageTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_cashier_only_sees_own_transactions_from_today(): void
+    public function test_cashier_sees_all_transactions_including_cancelled(): void
     {
         $cashier = User::factory()->cashier()->create();
         $otherCashier = User::factory()->cashier()->create();
@@ -44,12 +44,20 @@ class TransactionPageTest extends TestCase
             'code' => 'OXY-20261212-0003',
             'paid_at' => now(),
         ]);
+        Transaction::factory()->void()->create([
+            'cashier_id' => $otherCashier->id,
+            'code' => 'OXY-20261212-0004',
+            'paid_at' => now(),
+        ]);
 
         $this->actingAs($cashier)->get('/pos/transactions')
             ->assertOk()
+            ->assertSee('Terapkan Filter')
             ->assertSee('OXY-20261212-0001')
-            ->assertDontSee('OXY-20261211-0002')
-            ->assertDontSee('OXY-20261212-0003');
+            ->assertSee('OXY-20261211-0002')
+            ->assertSee('OXY-20261212-0003')
+            ->assertSee('OXY-20261212-0004')
+            ->assertSee('DIBATALKAN');
     }
 
     public function test_owner_sees_all_transactions_with_date_filter(): void

@@ -27,7 +27,8 @@ class UpdateMemberRequest extends FormRequest
     {
         $rules = [
             'name' => ['required', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'age' => ['nullable', 'integer', 'min:1', 'max:120'],
             'note' => ['nullable', 'string', 'max:2000'],
             'joined_at' => ['required', 'date'],
         ];
@@ -61,6 +62,9 @@ class UpdateMemberRequest extends FormRequest
             'username.unique' => 'Username sudah digunakan.',
             'username.regex' => 'Username hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung.',
             'password.required' => 'Password wajib diisi untuk membuat akun login member.',
+            'age.integer' => 'Umur harus berupa angka.',
+            'age.min' => 'Umur minimal 1 tahun.',
+            'age.max' => 'Umur maksimal 120 tahun.',
         ];
     }
 }

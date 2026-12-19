@@ -15,13 +15,8 @@ class TransactionPolicy
 
     public function view(User $actor, Transaction $transaction): bool
     {
-        if ($actor->isManagement()) {
+        if ($actor->isManagement() || $actor->role === Role::CASHIER) {
             return true;
-        }
-
-        if ($actor->role === Role::CASHIER) {
-            return $transaction->cashier_id === $actor->id
-                && $transaction->paid_at->isToday();
         }
 
         return $actor->role === Role::MEMBER
@@ -35,7 +30,7 @@ class TransactionPolicy
 
     public function void(User $actor, Transaction $transaction): bool
     {
-        return $actor->isManagement();
+        return $actor->isManagement() || $actor->role === Role::CASHIER;
     }
 
     public function manageMemberAccount(User $actor, Transaction $transaction): bool

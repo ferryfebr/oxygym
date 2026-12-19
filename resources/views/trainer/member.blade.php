@@ -13,7 +13,7 @@
             <x-card title="Profil member">
                 <p class="label text-muted">{{ $member->member_code }}</p>
                 <p class="h2">{{ $member->name }}</p>
-                <p class="caption text-secondary">{{ $member->phone }}</p>
+                <p class="caption text-secondary">{{ $member->phone ?: '-' }}</p>
                 <div class="cluster" style="margin-top: var(--space-3);">
                     <x-badge :status="$member->membership_status" />
                     @php($active = $member->activeMembership())

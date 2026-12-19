@@ -24,6 +24,8 @@ class HelperTest extends TestCase
         $this->assertSame('https://wa.me/628123456789', whatsapp_url('0812-3456-789'));
         $this->assertSame('https://wa.me/628123456789', whatsapp_url('8123456789'));
         $this->assertSame('https://wa.me/628123456789', whatsapp_url('+62 812 3456 789'));
-        $this->assertNull(whatsapp_url(null));
+        $this->assertSame('https://wa.me/628123456789?text=Halo%20Budi', whatsapp_url('0812-3456-789', 'Halo Budi'));
+        $this->assertSame('https://wa.me/628123456789', whatsapp_url('0812-3456-789', '   '));
+        $this->assertNull(whatsapp_url(null, 'Halo'));
     }
 }

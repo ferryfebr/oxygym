@@ -152,6 +152,26 @@
     </a>
 @endcan
 
+@can('viewAny', App\Models\MemberRegistration::class)
+    @php
+        $pendingRegistrationCount = App\Models\MemberRegistration::where('status', 'pending')->count();
+    @endphp
+    <a class="nav-item @if (request()->routeIs('member-registrations.*')) is-active @endif"
+        href="{{ route('member-registrations.index') }}">
+        <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <circle cx="7.5" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.5" />
+                <path d="M2.5 15c0-2.2 2.2-3.6 5-3.6s5 1.4 5 3.6M13 2.5v5M10.5 5h5" stroke="currentColor"
+                    stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+        </span>
+        <span class="nav-label">Pendaftaran</span>
+        @if ($pendingRegistrationCount > 0)
+            <span class="badge badge--warning" style="margin-left: auto;">{{ $pendingRegistrationCount }}</span>
+        @endif
+    </a>
+@endcan
+
 @can('viewAny', App\Models\CashierShift::class)
     <a class="nav-item @if (request()->routeIs('pos.shifts.*')) is-active @endif"
         href="{{ route('pos.shifts.index') }}">
@@ -177,6 +197,19 @@
         <span class="nav-label">Pengguna</span>
     </a>
 @endcan
+
+@if (auth()->user()->isOwner())
+    <a class="nav-item @if (request()->routeIs('manage.account.*')) is-active @endif"
+        href="{{ route('manage.account.edit') }}">
+        <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <circle cx="9" cy="6" r="3" stroke="currentColor" stroke-width="1.5" />
+                <path d="M3 16c0-2.5 2.7-4 6-4s6 1.5 6 4" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+        </span>
+        <span class="nav-label">Akun Saya</span>
+    </a>
+@endif
 
 @can('viewAny', App\Models\ActivityLog::class)
     <a class="nav-item @if (request()->routeIs('manage.logs.*')) is-active @endif"

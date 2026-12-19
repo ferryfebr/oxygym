@@ -63,7 +63,7 @@
                     @endphp
                     <tr>
                         <td data-label="Nama">{{ $member->name }}</td>
-                        <td data-label="HP">{{ $member->phone }}</td>
+                        <td data-label="HP">{{ $member->phone ?: "-" }}</td>
                         <td data-label="Kode">{{ $member->member_code }}</td>
                         <td data-label="Status"><x-badge :status="$member->membership_status" /></td>
                         <td data-label="Sisa kuota PT" class="num">

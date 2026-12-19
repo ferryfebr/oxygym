@@ -25,6 +25,7 @@ class ProductionSeeder extends Seeder
         );
 
         $this->retentionSettings();
+        $this->call(MemberSeeder::class);
 
         $this->command?->info("Super admin: {$superAdmin->email}");
         $this->command?->info("Owner: {$owner->email}");

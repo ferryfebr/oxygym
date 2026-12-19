@@ -173,19 +173,23 @@ class PosTest extends TestCase
             ->assertSee('Air Mineral')
             ->assertSee('Member Detail')
             ->assertSee('Rp 350.000')
-            ->assertSee('Rp 10.000');
+            ->assertSee('Rp 10.000')
+            ->assertSee('Batalkan transaksi');
     }
 
-    public function test_cashier_cannot_view_other_cashier_transaction_detail(): void
+    public function test_cashier_can_view_other_cashier_transaction_detail(): void
     {
         $cashier = User::factory()->cashier()->create();
         $otherCashier = User::factory()->cashier()->create();
         $transaction = Transaction::factory()->create([
             'cashier_id' => $otherCashier->id,
-            'paid_at' => now(),
+            'code' => 'OXY-OTHER-DETAIL-0001',
+            'paid_at' => today()->subDay(),
         ]);
 
-        $this->actingAs($cashier)->get("/pos/transactions/{$transaction->id}")->assertForbidden();
+        $this->actingAs($cashier)->get("/pos/transactions/{$transaction->id}")
+            ->assertOk()
+            ->assertSee('OXY-OTHER-DETAIL-0001');
     }
 
     public function test_drop_in_guest_checkout_creates_visit(): void
@@ -292,6 +296,35 @@ class PosTest extends TestCase
         $this->assertSame($member->id, $transaction->member_id);
         $this->assertNull($transaction->guest_name);
         $this->assertDatabaseHas('activity_logs', ['action' => 'member.created']);
+    }
+
+    public function test_new_member_checkout_phone_is_optional_and_can_be_added_later(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        $package = Package::factory()->duration(30)->create(['name' => 'Bulanan', 'price' => 350000]);
+
+        $this->actingAs($cashier)->get('/pos')
+            ->assertOk()
+            ->assertSee('Nomor HP calon member (opsional)');
+
+        $this->actingAs($cashier)->post('/pos/checkout', [
+            'guest_name' => 'Member Tanpa HP',
+            'payment_method' => 'cash',
+            'items' => [['item_type' => 'package', 'item_id' => $package->id, 'qty' => 1]],
+        ])->assertRedirect(route('pos.index'));
+
+        $member = Member::where('name', 'Member Tanpa HP')->firstOrFail();
+        $this->assertNull($member->phone);
+        $this->assertSame('active', $member->membership_status);
+
+        $this->actingAs($cashier)->put("/manage/members/{$member->id}", [
+            'name' => 'Member Tanpa HP',
+            'phone' => '081277778888',
+            'joined_at' => today()->toDateString(),
+        ])->assertRedirect("/manage/members/{$member->id}");
+
+        $this->assertSame('081277778888', $member->fresh()->phone);
     }
 
     public function test_new_member_checkout_shows_account_modal_after_success(): void
@@ -477,6 +510,67 @@ class PosTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
+    public function test_package_with_auto_member_disabled_requires_existing_member(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        $package = Package::factory()->duration(30)->create([
+            'name' => 'Bulanan Tanpa Auto Member',
+            'auto_register_member' => false,
+        ]);
+
+        $this->actingAs($cashier)->get('/pos')
+            ->assertOk()
+            ->assertSee('locked_without_member', false)
+            ->assertSee('Perlu member');
+
+        $this->actingAs($cashier)->post('/pos/checkout', [
+            'guest_name' => 'Tidak Boleh Jadi Member',
+            'guest_phone' => '081288887777',
+            'payment_method' => 'cash',
+            'items' => [['item_type' => 'package', 'item_id' => $package->id, 'qty' => 1]],
+        ])->assertSessionHasErrors('items');
+
+        $this->assertDatabaseCount('members', 0);
+        $this->assertDatabaseCount('transactions', 0);
+
+        $member = Member::factory()->create();
+        $this->actingAs($cashier)->post('/pos/checkout', [
+            'member_id' => $member->id,
+            'payment_method' => 'cash',
+            'items' => [['item_type' => 'package', 'item_id' => $package->id, 'qty' => 1]],
+        ])->assertRedirect(route('pos.index'));
+
+        $this->assertDatabaseHas('memberships', [
+            'member_id' => $member->id,
+            'package_id' => $package->id,
+        ]);
+    }
+
+    public function test_package_with_auto_member_enabled_registers_new_member(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        $package = Package::factory()->duration(14)->create([
+            'name' => 'Dua Minggu Otomatis',
+            'auto_register_member' => true,
+        ]);
+
+        $this->actingAs($cashier)->post('/pos/checkout', [
+            'guest_name' => 'Member Otomatis',
+            'guest_phone' => '081288886666',
+            'payment_method' => 'cash',
+            'items' => [['item_type' => 'package', 'item_id' => $package->id, 'qty' => 1]],
+        ])->assertRedirect(route('pos.index'));
+
+        $member = Member::where('name', 'Member Otomatis')->firstOrFail();
+        $this->assertSame('081288886666', $member->phone);
+        $this->assertDatabaseHas('memberships', [
+            'member_id' => $member->id,
+            'package_id' => $package->id,
+        ]);
+    }
+
     public function test_pt_package_requires_qualifying_gym_package_in_cart_or_active_membership(): void
     {
         $cashier = User::factory()->cashier()->create();
@@ -623,7 +717,7 @@ class PosTest extends TestCase
             ->assertJsonFragment(['id' => $ineligible->id, 'has_qualifying_membership' => false]);
     }
 
-    public function test_void_requires_management_and_restores_stock_and_membership(): void
+    public function test_cashier_and_owner_can_void_and_restore_stock_and_membership(): void
     {
         $owner = User::factory()->owner()->create(['must_change_password' => false]);
         $cashier = User::factory()->cashier()->create();
@@ -646,21 +740,44 @@ class PosTest extends TestCase
 
         $this->actingAs($cashier)->post("/pos/transactions/{$transaction->id}/void", [
             'reason' => 'Tes kasir',
-        ])->assertForbidden();
-
-        $this->actingAs($owner)->post("/pos/transactions/{$transaction->id}/void", [
-            'reason' => 'Salah input paket',
         ])->assertRedirect();
 
         $transaction->refresh();
         $this->assertSame(TransactionStatus::VOID, $transaction->status);
-        $this->assertSame($owner->id, $transaction->voided_by);
-        $this->assertSame('Salah input paket', $transaction->void_reason);
+        $this->assertSame($cashier->id, $transaction->voided_by);
+        $this->assertSame('Tes kasir', $transaction->void_reason);
         $this->assertSame(5, $product->fresh()->stock);
 
         $membership = Membership::where('transaction_id', $transaction->id)->firstOrFail();
         $this->assertSame(MembershipStatus::VOID, $membership->status);
         $this->assertDatabaseHas('activity_logs', ['action' => 'transaction.voided']);
+
+        $second = Transaction::factory()->create([
+            'cashier_id' => $cashier->id,
+            'status' => TransactionStatus::PAID,
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($owner)->post("/pos/transactions/{$second->id}/void", [
+            'reason' => 'Koreksi owner',
+        ])->assertRedirect();
+
+        $this->assertSame(TransactionStatus::VOID, $second->fresh()->status);
+        $this->assertSame($owner->id, $second->fresh()->voided_by);
+    }
+
+    public function test_packages_requiring_existing_member_are_locked_until_member_selected(): void
+    {
+        $cashier = User::factory()->cashier()->create();
+        CashierShift::factory()->state(['cashier_id' => $cashier->id])->create();
+        Package::factory()->visitPack(10)->create(['name' => 'Paket 10 Kunjungan']);
+        Package::factory()->duration(30)->create(['name' => 'Bulanan']);
+
+        $this->actingAs($cashier)->get('/pos')
+            ->assertOk()
+            ->assertSee('isPackageLocked', false)
+            ->assertSee('Perlu member')
+            ->assertSee('locked_without_member', false);
     }
 
     public function test_void_requires_reason(): void

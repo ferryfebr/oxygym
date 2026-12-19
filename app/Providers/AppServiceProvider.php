@@ -16,8 +16,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        if (! $this->app->runningInConsole() && $this->requestIsHttps()) {
+        if ($this->requestIsHttps()) {
             URL::forceScheme('https');
+            config(['session.secure' => true]);
         }
 
         Gate::define('view-reports', fn (User $user) => $user->isManagement());

@@ -46,7 +46,7 @@ class PtSessionService
             }
 
             $overlap = PtSession::query()
-                ->where('trainer_id', $trainer->id)
+                ->where('member_id', $member->id)
                 ->whereDate('starts_at', $startsAt->toDateString())
                 ->where('status', '!=', PtSessionStatus::CANCELLED)
                 ->where('starts_at', '<', $endsAt)
@@ -54,7 +54,7 @@ class PtSessionService
                 ->exists();
 
             if ($overlap) {
-                throw new \DomainException('Jam latihan tumpang tindih dengan catatan latihan lain.');
+                throw new \DomainException('Member ini sudah memiliki catatan latihan pada jam yang tumpang tindih.');
             }
 
             $membership->decrement('visits_remaining');

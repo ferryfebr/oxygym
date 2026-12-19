@@ -1,0 +1,122 @@
+PANDUAN HOSTING OXYGYM — CPANEL DOMAINESIA
+==========================================
+
+Isi folder deploy:
+- oxygym-hosting-app.zip      : seluruh aplikasi Laravel OXYGYM + vendor produksi. Extract ke /home/USER/oxygym
+- oxygym-hosting-public.zip   : isi folder public (termasuk build, brand, .htaccess, robots.txt, index.php template). Extract ke /home/USER/public_html
+- public_html-index.php       : template index.php public_html (cadangan/salinan jika perlu upload manual)
+- database-production.sql     : database siap import via phpMyAdmin (owner + 71 member + retensi + migrasi)
+- env-produksi-domainesia.example : contoh konfigurasi .env produksi
+- PANDUAN_HOSTING_DOMAINESIA.txt : panduan ini
+
+Data di database:
+- 1 akun owner: username "owner", email owner@oxygym.test, password "password"
+- 71 data member (13 memiliki nomor HP)
+- Pengaturan retensi sistem
+- Paket, produk, transaksi, dan akun lain kosong
+
+PENTING:
+1. Ganti "USER" dan "domainanda.com" sesuai username cPanel dan domain Anda.
+2. Jangan upload .env lokal. Gunakan env-produksi-domainesia.example sebagai dasar .env produksi.
+3. Jangan jalankan DemoSeeder di hosting.
+
+LANGKAH 1 — UPLOAD & EXTRACT APLIKASI
+-------------------------------------
+1. Login cPanel Domainesia > File Manager.
+2. Buka /home/USER (di luar public_html).
+3. Buat folder baru bernama "oxygym", lalu buka folder tersebut.
+4. Upload oxygym-hosting-app.zip -> klik kanan > Extract.
+5. Pastikan isi /home/USER/oxygym menjadi: app, bootstrap, config, database, lang, public, resources, routes, storage, vendor, artisan, composer.json, dll.
+6. Hapus file zip setelah selesai extract.
+
+LANGKAH 2 — PASANG PUBLIC KE PUBLIC_HTML
+----------------------------------------
+1. Buka /home/USER/public_html di File Manager.
+2. Hapus file halaman default hosting jika ada (index.html, default.php, dll), tetapi jangan hapus .htaccess baru nanti.
+3. Upload oxygym-hosting-public.zip ke /home/USER/public_html -> klik kanan > Extract.
+4. Pastikan di dalam public_html sekarang ada: .htaccess, index.php, favicon.ico, robots.txt, folder brand, folder build.
+5. Jika index.php belum ada/salah, ambil file public_html-index.php dari folder deploy ini, upload ke /home/USER/public_html lalu rename menjadi index.php.
+   Template ini mengarahkan Laravel ke /home/USER/oxygym lewat path ../oxygym.
+
+LANGKAH 3 — BUAT DATABASE & IMPORT SQL
+--------------------------------------
+1. cPanel > MySQL Database Wizard.
+2. Step 1: buat database, contoh nama pendek "oxygym" -> nama lengkap USER_oxygym. Catat.
+3. Step 2: buat user, contoh "oxyuser" -> nama lengkap USER_oxyuser, password kuat. Catat.
+4. Step 3: centang ALL PRIVILEGES.
+5. Buka phpMyAdmin > pilih database USER_oxygym.
+6. Tab Import > Choose File > pilih database-production.sql > klik Import/Go.
+7. Pastikan import sukses dan tabel users, members, packages, products, transactions, dll muncul.
+
+LANGKAH 4 — BUAT FILE .ENV PRODUKSI
+-----------------------------------
+1. Di File Manager buka /home/USER/oxygym (aktifkan Show Hidden Files bila perlu).
+2. Copy file env-produksi-domainesia.example lalu rename menjadi .env
+   (atau upload file tersebut lalu rename).
+3. Edit .env dan sesuaikan minimal:
+   - APP_URL=https://domainanda.com
+   - DB_DATABASE=USER_oxygym
+   - DB_USERNAME=USER_oxyuser
+   - DB_PASSWORD=password_database_anda
+   - Opsional (hanya jika nanti menjalankan ProductionSeeder): OWNER_EMAIL, OWNER_PASSWORD, SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD
+4. Pastikan nilai ini tetap:
+   - APP_ENV=production
+   - APP_DEBUG=false
+   - APP_KEY sudah terisi dari file contoh
+   - SESSION_DRIVER=file
+   - SESSION_SECURE_COOKIE=true (ubah false sementara hanya jika HTTPS belum aktif)
+   - CACHE_STORE=file
+   - QUEUE_CONNECTION=sync
+   - LOG_STACK=daily
+   - BACKDATE_ENABLED=false
+   - LOGIN_PATH=o9x4k7m2v8q1c6f3
+   - MEMBER_APPROVAL_PATH=k7m2x9p4v6n1q8t3
+5. Pastikan .env berada di /home/USER/oxygym, BUKAN di public_html.
+
+LANGKAH 5 — ATUR PHP & IZIN FOLDER
+----------------------------------
+1. cPanel > MultiPHP Manager / Select PHP Version: pilih PHP 8.2 atau PHP 8.3.
+2. Pastikan ekstensi aktif: pdo_mysql, mysqli, mbstring, openssl, fileinfo, gd, zip, curl, dom, xml, ctype, tokenizer, bcmath, intl.
+3. Izin folder (File Manager > klik kanan folder > Permissions, centang Recurse/Apply to subdirectories):
+   - /home/USER/oxygym/storage -> 775
+   - /home/USER/oxygym/bootstrap/cache -> 775
+4. Jika ada Terminal/SSH di cPanel, opsional jalankan:
+   cd ~/oxygym
+   php artisan config:cache
+   php artisan route:cache
+   php artisan view:cache
+   (Jika tidak ada Terminal, aplikasi tetap berjalan normal tanpa perintah ini.)
+
+LANGKAH 6 — SSL / HTTPS
+-----------------------
+1. cPanel > SSL/TLS Status / Let's Encrypt / AutoSSL > Issue/Run AutoSSL untuk domain Anda.
+2. Aktifkan Force HTTPS Redirect bila tersedia.
+3. Pastikan https://domainanda.com terbuka tanpa peringatan sertifikat.
+4. Jika sebelumnya SESSION_SECURE_COOKIE=false, ubah ke true di .env setelah HTTPS aktif.
+
+LANGKAH 7 — PASANG CRON SCHEDULER (WAJIB)
+-----------------------------------------
+1. cPanel > Cron Jobs > Add New Cron Job.
+2. Pilih Once Per Minute (* * * * *).
+3. Command:
+   /usr/local/bin/php /home/USER/oxygym/artisan schedule:run >> /dev/null 2>&1
+   (Sesuaikan path PHP dengan yang tersedia di hosting bila berbeda.)
+4. Simpan. Cron ini menjalankan ringkasan harian, retensi otomatis, backup mingguan, dan auto-checkout pukul 23:00.
+5. Jika backup database gagal, isi DB_DUMP_PATH=/usr/bin/mysqldump di .env.
+
+LANGKAH 8 — LOGIN & GANTI PASSWORD OWNER
+----------------------------------------
+1. URL login owner: https://domainanda.com/o9x4k7m2v8q1c6f3
+   (Alamat /login biasa akan 404.)
+2. Login awal: username owner, password password.
+3. Segera buka menu "Akun Saya" untuk mengganti email dan password owner.
+   Verifikasi saat ini: email owner@oxygym.test dan password password.
+4. Pendaftaran member mandiri: https://domainanda.com/daftar
+5. Approval member (owner/kasir): https://domainanda.com/k7m2x9p4v6n1q8t3
+
+CATATAN
+-------
+- Jangan menjalankan "php artisan db:seed --class=DemoSeeder" di hosting.
+- Jangan menaruh .env, app/, vendor/, storage/, atau database/ di dalam public_html.
+- File zip sudah membawa vendor produksi, jadi tidak perlu composer/npm di hosting.
+- Jika ingin reset data dari nol lewat Terminal: php artisan migrate:fresh --force lalu php artisan db:seed --class=ProductionSeeder --force (akan membuat akun dari .env, 71 member seeder, dan pengaturan retensi).

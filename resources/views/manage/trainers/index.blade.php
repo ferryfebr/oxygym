@@ -21,7 +21,9 @@
                 <x-card>
                     <div class="page-toolbar" style="margin-bottom: var(--space-3); align-items: flex-start;">
                         <div>
-                            <p class="label text-muted">{{ $trainer->user?->email ?? '—' }}</p>
+                            <p class="label text-muted">
+                                {{ $trainer->user?->username ? $trainer->user->username.' · ' : '' }}{{ $trainer->user?->email ?? '—' }}
+                            </p>
                             <p class="h2">{{ $trainer->name }}</p>
                             <p class="caption text-secondary">
                                 HP:
@@ -160,23 +162,6 @@
                     style="gap: var(--space-4);">
                     @csrf
 
-                    <div class="field">
-                        <label for="create_trainer_user_id" class="field__label">Akun PT</label>
-                        <select id="create_trainer_user_id" name="user_id" class="input" required>
-                            @foreach ($trainerUsers as $user)
-                                <option value="{{ $user->id }}" @selected((int) old('user_id') === $user->id)>
-                                    {{ $user->name }} — {{ $user->email }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @if ($trainerUsers->isEmpty())
-                            <p class="field__hint" style="color: var(--warning);">
-                                Belum ada akun berperan Personal Trainer yang belum terhubung. Buat akun PT dulu di menu
-                                Pengguna.
-                            </p>
-                        @endif
-                    </div>
-
                     <div class="grid-2">
                         <x-input name="name" id="create-trainer-name" label="Nama tampilan"
                             :value="old('name')" :error="$errors->first('name')" required />
@@ -184,6 +169,21 @@
                             :error="$errors->first('phone')" required />
                         <x-input name="bio" id="create-trainer-bio" label="Bio (opsional)" :value="old('bio')"
                             :error="$errors->first('bio')" />
+                    </div>
+
+                    <p class="stat-label">Akun login PT</p>
+
+                    <div class="grid-2">
+                        <x-input name="username" id="create-trainer-username" label="Username"
+                            :value="old('username')" :error="$errors->first('username')"
+                            hint="Username tidak boleh sama dengan akun lain." required autocomplete="off" />
+                        <x-input name="email" id="create-trainer-email" label="Email" type="email"
+                            :value="old('email')" :error="$errors->first('email')" required />
+                        <x-input name="password" id="create-trainer-password" label="Password" type="password"
+                            :error="$errors->first('password')" hint="Minimal 8 karakter, huruf dan angka."
+                            required autocomplete="off" />
+                        <x-input name="password_confirmation" id="create-trainer-password-confirmation"
+                            label="Ulangi password" type="password" required autocomplete="off" />
                     </div>
 
                     <label class="cluster caption text-secondary">
@@ -207,18 +207,6 @@
                         @csrf
                         @method('PUT')
 
-                        <div class="field">
-                            <label for="edit-trainer-user-{{ $trainer->id }}" class="field__label">Akun PT</label>
-                            <select id="edit-trainer-user-{{ $trainer->id }}" name="user_id" class="input" required>
-                                @foreach ($trainerUsersByTrainer[$trainer->id] ?? collect() as $user)
-                                    <option value="{{ $user->id }}"
-                                        @selected((int) old('user_id', $trainer->user_id) === $user->id)>
-                                        {{ $user->name }} — {{ $user->email }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
                         <div class="grid-2">
                             <x-input name="name" :id="'edit-trainer-name-'.$trainer->id" label="Nama tampilan"
                                 :value="$trainer->name" required />
@@ -226,6 +214,22 @@
                                 :value="$trainer->phone" required />
                             <x-input name="bio" :id="'edit-trainer-bio-'.$trainer->id" label="Bio (opsional)"
                                 :value="$trainer->bio" />
+                        </div>
+
+                        <p class="stat-label">Akun login PT</p>
+
+                        <div class="grid-2">
+                            <x-input name="username" :id="'edit-trainer-username-'.$trainer->id" label="Username"
+                                :value="$trainer->user?->username" hint="Username dipakai PT untuk login."
+                                required autocomplete="off" />
+                            <x-input name="email" :id="'edit-trainer-email-'.$trainer->id" label="Email" type="email"
+                                :value="$trainer->user?->email" required />
+                            <x-input name="password" :id="'edit-trainer-password-'.$trainer->id"
+                                label="Password baru" type="password"
+                                hint="Biarkan kosong jika tidak ingin mengubah password."
+                                :required="! $trainer->user" autocomplete="off" />
+                            <x-input name="password_confirmation" :id="'edit-trainer-password-confirmation-'.$trainer->id"
+                                label="Ulangi password baru" type="password" autocomplete="off" />
                         </div>
 
                         <label class="cluster caption text-secondary">

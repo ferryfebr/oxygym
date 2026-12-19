@@ -23,7 +23,7 @@ function tanggal_indonesia(DateTimeInterface|string|null $date, string $format =
     return $carbon->locale('id')->translatedFormat($format);
 }
 
-function whatsapp_url(?string $phone): ?string
+function whatsapp_url(?string $phone, ?string $message = null): ?string
 {
     if (! $phone) {
         return null;
@@ -41,5 +41,11 @@ function whatsapp_url(?string $phone): ?string
         $digits = '62'.$digits;
     }
 
-    return 'https://wa.me/'.$digits;
+    $url = 'https://wa.me/'.$digits;
+
+    if ($message !== null && trim($message) !== '') {
+        $url .= '?text='.rawurlencode($message);
+    }
+
+    return $url;
 }

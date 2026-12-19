@@ -81,5 +81,25 @@
                 </p>
             @endif
         </x-card>
+
+        @can('void', $transaction)
+            @if ($transaction->status === App\Enums\TransactionStatus::PAID)
+                <x-card title="Koreksi">
+                    <p class="caption text-secondary">
+                        Item dan total transaksi tidak bisa diedit. Jika salah, batalkan transaksi dengan alasan wajib; data sebelum dan sesudah dicatat.
+                    </p>
+                    <x-button variant="danger" style="margin-top: var(--space-4);"
+                        @click="$store.modals.open('void-detail-{{ $transaction->id }}')">Batalkan transaksi</x-button>
+                </x-card>
+
+                <x-confirm-delete name="void-detail-{{ $transaction->id }}"
+                    title="Batalkan transaksi {{ $transaction->code }}?"
+                    :action="route('pos.transactions.void', $transaction)" method="POST" label="Batalkan transaksi">
+                    <p class="caption text-secondary">
+                        Keanggotaan dari transaksi ini akan dibatalkan dan stok produk dikembalikan.
+                    </p>
+                </x-confirm-delete>
+            @endif
+        @endcan
     </div>
 @endsection

@@ -13,6 +13,10 @@
 @endsection
 
 @section('content')
+    @php
+        $memberWhatsappUrl = whatsapp_url($member->phone, $whatsappDraft ?? null);
+    @endphp
+
     <div class="stack">
         <div class="grid-2">
             <x-card title="Profil">
@@ -33,9 +37,12 @@
                                 —
                             @endif
                         </p>
+                        <p class="caption text-secondary">
+                            Umur: {{ $member->age ? $member->age.' tahun' : '-' }}
+                        </p>
                         @if ($member->phone)
-                            <div>
-                                <a class="btn btn--secondary btn--wa" href="{{ whatsapp_url($member->phone) }}"
+                            <div class="stack" style="gap: var(--space-2);">
+                                <a class="btn btn--secondary btn--wa" href="{{ $memberWhatsappUrl }}"
                                     target="_blank" rel="noopener noreferrer"
                                     aria-label="Hubungi {{ $member->name }} via WhatsApp">
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -45,6 +52,11 @@
                                     </svg>
                                     WhatsApp
                                 </a>
+                                @if ($whatsappDraft)
+                                    <p class="caption text-muted">
+                                        Draft pesan pengingat sisa hari paket sudah terisi otomatis.
+                                    </p>
+                                @endif
                             </div>
                         @endif
                         <p class="caption text-secondary">
@@ -106,6 +118,36 @@
                 </div>
             </x-card>
         </div>
+
+        @if (auth()->user()->isOwner())
+            <x-card title="Draft WhatsApp Pengingat">
+                <form method="POST" action="{{ route('manage.members.reminder-template.update') }}" class="stack"
+                    style="gap: var(--space-4);">
+                    @csrf
+                    @method('PUT')
+
+                    <p class="caption text-muted">
+                        Draft ini otomatis terisi pada tombol WhatsApp member ketika sisa hari paket 5 hari lagi atau
+                        sudah kedaluwarsa. Placeholder yang tersedia:
+                        <strong>{nama}</strong>, <strong>{sisa_hari}</strong>, <strong>{tanggal_habis}</strong>,
+                        <strong>{paket}</strong>.
+                    </p>
+
+                    <div class="field">
+                        <label class="field__label" for="whatsapp_reminder_template">Template pesan WhatsApp</label>
+                        <textarea id="whatsapp_reminder_template" name="whatsapp_reminder_template" class="input" rows="4"
+                            maxlength="1000" required>{{ old('whatsapp_reminder_template', $reminderTemplate) }}</textarea>
+                        @error('whatsapp_reminder_template')
+                            <p class="field__error">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="form-actions" style="margin-top: 0;">
+                        <x-button variant="secondary" type="submit">Simpan template</x-button>
+                    </div>
+                </form>
+            </x-card>
+        @endif
 
         <div class="grid-2">
             <x-card title="Personal Trainer">

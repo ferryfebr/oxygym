@@ -92,12 +92,14 @@ class MasterDataTest extends TestCase
         $this->assertSame('active', $active->membership_status);
         $this->assertSame('expiring', $expiring->membership_status);
         $this->assertSame('expired', $expired->membership_status);
-        $this->assertSame('expired', $withoutPackage->membership_status);
+        $this->assertSame('not_member', $withoutPackage->membership_status);
 
         $this->assertTrue(Member::active()->pluck('id')->contains($active->id));
         $this->assertTrue(Member::expiring()->pluck('id')->contains($expiring->id));
         $this->assertTrue(Member::expired()->pluck('id')->contains($expired->id));
-        $this->assertTrue(Member::expired()->pluck('id')->contains($withoutPackage->id));
+        $this->assertFalse(Member::expired()->pluck('id')->contains($withoutPackage->id));
+        $this->assertTrue(Member::notMember()->pluck('id')->contains($withoutPackage->id));
+        $this->assertFalse(Member::notMember()->pluck('id')->contains($expired->id));
     }
 
     public function test_expiring_member_threshold_is_five_days(): void
@@ -192,11 +194,22 @@ class MasterDataTest extends TestCase
         $expired = Member::factory()->create(['name' => 'Anggota Kedaluwarsa']);
         Membership::factory()->state(['member_id' => $expired->id])->expired()->create();
 
+        $notMember = Member::factory()->create(['name' => 'Anggota Belum Member']);
+
         $this->actingAs($owner)->get('/manage/members?status=expired')
             ->assertOk()
             ->assertSee('Anggota Kedaluwarsa')
             ->assertDontSee('Anggota Aktif')
+            ->assertDontSee('Anggota Belum Member')
             ->assertDontSee('Freeze');
+
+        $this->actingAs($owner)->get('/manage/members?status=not_member')
+            ->assertOk()
+            ->assertSee('Anggota Belum Member')
+            ->assertSee('BELUM MEMBER')
+            ->assertSee('Belum member 1')
+            ->assertDontSee('Anggota Aktif')
+            ->assertDontSee('Anggota Kedaluwarsa');
     }
 
     public function test_freeze_feature_is_removed_from_member_management(): void
@@ -262,6 +275,53 @@ class MasterDataTest extends TestCase
         $this->assertSame(1, $single->visit_quota);
         $this->assertNull($single->duration_days);
         $this->assertNull($single->valid_days);
+    }
+
+    public function test_owner_can_toggle_auto_member_on_package_create_and_update(): void
+    {
+        $owner = $this->owner();
+
+        $this->actingAs($owner)->get('/manage/packages/create')
+            ->assertOk()
+            ->assertSee('Otomatis jadi member setelah checkout');
+
+        $this->actingAs($owner)->post('/manage/packages', [
+            'name' => 'Bulanan Otomatis',
+            'type' => PackageType::DURATION->value,
+            'duration_days' => 30,
+            'price' => 350000,
+            'is_active' => '1',
+            'auto_register_member' => '1',
+        ])->assertRedirect('/manage/packages');
+
+        $package = Package::where('name', 'Bulanan Otomatis')->firstOrFail();
+        $this->assertTrue($package->auto_register_member);
+
+        $this->actingAs($owner)->get("/manage/packages/{$package->id}/edit")
+            ->assertOk()
+            ->assertSee('Otomatis jadi member setelah checkout');
+
+        $this->actingAs($owner)->put("/manage/packages/{$package->id}", [
+            'name' => 'Bulanan Otomatis',
+            'type' => PackageType::DURATION->value,
+            'duration_days' => 30,
+            'price' => 350000,
+            'is_active' => '1',
+        ])->assertRedirect('/manage/packages');
+
+        $this->assertFalse($package->fresh()->auto_register_member);
+
+        $this->actingAs($owner)->put("/manage/packages/{$package->id}", [
+            'name' => 'Bulanan Otomatis',
+            'type' => PackageType::DURATION->value,
+            'duration_days' => 30,
+            'price' => 350000,
+            'is_active' => '1',
+            'auto_register_member' => '1',
+        ])->assertRedirect('/manage/packages');
+
+        $this->assertTrue($package->fresh()->auto_register_member);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'package.updated']);
     }
 
     public function test_product_stock_cannot_be_negative(): void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Manage;
 
 use App\Enums\PackageType;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTrainerRequest;
 use App\Http\Requests\UpdateTrainerRequest;
@@ -13,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TrainerController extends Controller
@@ -28,9 +30,6 @@ class TrainerController extends Controller
                 ->orderBy('price')])
             ->orderBy('name')
             ->paginate(15);
-
-        $trainerUsersByTrainer = $trainers->getCollection()
-            ->mapWithKeys(fn (Trainer $trainer) => [$trainer->id => $this->trainerUsers($trainer)]);
 
         $activityTrainer = null;
         $activitySessions = collect();
@@ -57,8 +56,6 @@ class TrainerController extends Controller
 
         return view('manage.trainers.index', [
             'trainers' => $trainers,
-            'trainerUsers' => $this->trainerUsers(),
-            'trainerUsersByTrainer' => $trainerUsersByTrainer,
             'activityTrainer' => $activityTrainer,
             'activitySessions' => $activitySessions,
             'activityMonth' => $activityMonth,
@@ -69,13 +66,28 @@ class TrainerController extends Controller
     public function store(StoreTrainerRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        $trainer = Trainer::create([
-            'user_id' => $data['user_id'],
-            'name' => $data['name'],
-            'phone' => $data['phone'],
-            'bio' => $data['bio'] ?? null,
-            'is_active' => $request->boolean('is_active'),
-        ]);
+        $isActive = $request->boolean('is_active');
+
+        $trainer = DB::transaction(function () use ($data, $isActive) {
+            $user = User::create([
+                'name' => $data['name'],
+                'username' => $data['username'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'role' => Role::TRAINER,
+                'is_active' => $isActive,
+                'is_hidden' => false,
+                'must_change_password' => true,
+            ]);
+
+            return Trainer::create([
+                'user_id' => $user->id,
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'bio' => $data['bio'] ?? null,
+                'is_active' => $isActive,
+            ]);
+        });
 
         (new ActivityLogger)->log('activity', 'trainer.created', $trainer, null, $trainer->only([
             'name', 'phone', 'is_active',
@@ -89,19 +101,72 @@ class TrainerController extends Controller
         $this->authorize('update', $trainer);
 
         $data = $request->validated();
+        $isActive = $request->boolean('is_active');
         $old = $trainer->only(['name', 'phone', 'bio', 'is_active']);
+        $oldUsername = $trainer->user?->username;
+        $credentialsChanged = false;
 
-        $trainer->update([
-            'user_id' => $data['user_id'],
-            'name' => $data['name'],
-            'phone' => $data['phone'],
-            'bio' => $data['bio'] ?? null,
-            'is_active' => $request->boolean('is_active'),
-        ]);
+        DB::transaction(function () use ($trainer, $data, $isActive, &$credentialsChanged) {
+            $user = $trainer->user;
+
+            if ($user) {
+                if ($user->username !== $data['username']
+                    || $user->email !== $data['email']
+                    || ! empty($data['password'])) {
+                    $credentialsChanged = true;
+                }
+
+                $user->fill([
+                    'name' => $data['name'],
+                    'username' => $data['username'],
+                    'email' => $data['email'],
+                    'role' => Role::TRAINER,
+                    'is_active' => $isActive,
+                    'is_hidden' => false,
+                ]);
+
+                if (! empty($data['password'])) {
+                    $user->password = $data['password'];
+                    $user->must_change_password = true;
+                }
+
+                $user->save();
+            } else {
+                $user = User::create([
+                    'name' => $data['name'],
+                    'username' => $data['username'],
+                    'email' => $data['email'],
+                    'password' => $data['password'],
+                    'role' => Role::TRAINER,
+                    'is_active' => $isActive,
+                    'is_hidden' => false,
+                    'must_change_password' => true,
+                ]);
+                $credentialsChanged = true;
+            }
+
+            $trainer->update([
+                'user_id' => $user->id,
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'bio' => $data['bio'] ?? null,
+                'is_active' => $isActive,
+            ]);
+        });
 
         (new ActivityLogger)->log('activity', 'trainer.updated', $trainer, $old, $trainer->only([
             'name', 'phone', 'bio', 'is_active',
         ]));
+
+        if ($credentialsChanged) {
+            (new ActivityLogger)->log('activity', 'trainer.account_updated', $trainer, [
+                'username' => $oldUsername,
+            ], [
+                'username' => $trainer->user?->username,
+                'email' => $trainer->user?->email,
+                'password_changed' => ! empty($data['password']),
+            ]);
+        }
 
         return redirect()->route('manage.trainers.index')->with('status', 'Data PT diperbarui.');
     }
@@ -111,7 +176,11 @@ class TrainerController extends Controller
         $this->authorize('delete', $trainer);
 
         $reason = $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
-        $trainer->delete();
+
+        DB::transaction(function () use ($trainer) {
+            $trainer->delete();
+            $trainer->user?->update(['is_active' => false]);
+        });
 
         (new ActivityLogger)->log('activity', 'trainer.deleted', $trainer, $trainer->only([
             'name', 'phone',
@@ -133,16 +202,5 @@ class TrainerController extends Controller
         }
 
         return $date && $date->format('Y-m') === $value ? $value : now()->format('Y-m');
-    }
-
-    private function trainerUsers(?Trainer $current = null)
-    {
-        return User::query()
-            ->where('role', 'trainer')
-            ->whereNotIn('id', Trainer::withTrashed()
-                ->when($current, fn ($query) => $query->where('id', '!=', $current->id))
-                ->pluck('user_id'))
-            ->orderBy('name')
-            ->get();
     }
 }

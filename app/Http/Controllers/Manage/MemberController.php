@@ -4,18 +4,23 @@ namespace App\Http\Controllers\Manage;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateMemberRequest;
+use App\Http\Requests\UpdateReminderTemplateRequest;
 use App\Models\Member;
 use App\Models\Trainer;
 use App\Models\Visit;
 use App\Services\ActivityLogger;
 use App\Services\MemberAccountService;
+use App\Services\WhatsAppReminderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class MemberController extends Controller
 {
-    public function __construct(private readonly MemberAccountService $accounts) {}
+    public function __construct(
+        private readonly MemberAccountService $accounts,
+        private readonly WhatsAppReminderService $whatsappReminders,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -27,10 +32,11 @@ class MemberController extends Controller
         $members = Member::query()
             ->withExists(['visits as is_training_today' => fn ($query) => $query->currentlyActive()])
             ->search($search)
-            ->when($status && in_array($status, ['active', 'expiring', 'expired'], true),
-                fn ($query) => $query->{$status}())
+            ->when($status && in_array($status, ['active', 'expiring', 'expired', 'not_member'], true),
+                fn ($query) => $status === 'not_member' ? $query->notMember() : $query->{$status}())
             ->orderByDesc('is_training_today')
-            ->latest('joined_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
 
@@ -46,6 +52,7 @@ class MemberController extends Controller
                 'active' => Member::active()->count(),
                 'expiring' => Member::expiring()->count(),
                 'expired' => Member::expired()->count(),
+                'not_member' => Member::notMember()->count(),
             ],
         ]);
     }
@@ -95,6 +102,8 @@ class MemberController extends Controller
             'assignment' => $member->trainers()->whereNull('member_trainer.ended_at')->first(),
             'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(),
             'monthlyActivity' => $monthlyActivity,
+            'reminderTemplate' => $this->whatsappReminders->template(),
+            'whatsappDraft' => $this->whatsappReminders->draftFor($member),
         ]);
     }
 
@@ -113,17 +122,18 @@ class MemberController extends Controller
         $this->authorize('update', $member);
 
         $data = $request->validated();
-        $old = $member->only(['name', 'phone', 'user_id', 'joined_at']);
+        $old = $member->only(['name', 'phone', 'age', 'user_id', 'joined_at']);
 
         $member->fill([
             'name' => $data['name'],
-            'phone' => $data['phone'],
+            'phone' => filled($data['phone'] ?? null) ? trim((string) $data['phone']) : null,
+            'age' => $data['age'] ?? null,
             'note' => $data['note'] ?? null,
             'joined_at' => $data['joined_at'],
         ])->save();
 
         (new ActivityLogger)->log('activity', 'member.updated', $member, $old, $member->only([
-            'name', 'phone', 'user_id', 'joined_at',
+            'name', 'phone', 'age', 'user_id', 'joined_at',
         ]));
 
         $portalUser = $member->user;
@@ -161,6 +171,16 @@ class MemberController extends Controller
         }
 
         return redirect()->route('manage.members.show', $member)->with('status', 'Member diperbarui.');
+    }
+
+    public function updateReminderTemplate(UpdateReminderTemplateRequest $request): RedirectResponse
+    {
+        $this->whatsappReminders->saveTemplate(
+            trim($request->validated('whatsapp_reminder_template')),
+            $request->user(),
+        );
+
+        return back()->with('status', 'Template WhatsApp pengingat berhasil disimpan.');
     }
 
     public function destroy(Request $request, Member $member): RedirectResponse

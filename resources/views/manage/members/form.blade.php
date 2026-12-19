@@ -14,8 +14,11 @@
                 <x-input name="name" label="Nama" :value="old('name', $member->name)" :error="$errors->first('name')"
                     required />
 
-                <x-input name="phone" label="Nomor HP" :value="old('phone', $member->phone)"
-                    :error="$errors->first('phone')" required placeholder="0812 3456 7890" />
+                <x-input name="phone" label="Nomor HP (opsional)" :value="old('phone', $member->phone)"
+                    :error="$errors->first('phone')" placeholder="0812 3456 7890" maxlength="20" />
+
+                <x-input name="age" label="Umur (opsional)" type="number" :value="old('age', $member->age)"
+                    :error="$errors->first('age')" min="1" max="120" placeholder="Contoh: 25" />
 
                 <x-input name="joined_at" label="Tanggal bergabung" type="date"
                     :value="old('joined_at', $member->joined_at?->toDateString())" :error="$errors->first('joined_at')"
@@ -26,13 +29,13 @@
                 <div class="grid-2">
                     <x-input name="username" label="Username login member" :value="old('username', $portalUser?->username)"
                         :error="$errors->first('username')"
-                        hint="Username dipakai member untuk login ke portal."
+                        :hint="$portalUser ? 'Username dipakai member untuk login ke portal.' : 'Username tidak boleh sama dengan akun lain.'"
                         required autocomplete="off" />
 
                     <x-input name="password" label="Password login member" type="password"
                         :error="$errors->first('password')"
                         :hint="$portalUser ? 'Biarkan kosong jika tidak ingin mengubah password.' : 'Wajib diisi saat membuat akun login. Minimal 8 karakter, huruf dan angka.'"
-                        :required="! $portalUser" autocomplete="new-password" />
+                        :required="! $portalUser" autocomplete="off" />
                 </div>
             @else
                 <p class="caption text-muted">

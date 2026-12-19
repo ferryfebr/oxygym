@@ -114,6 +114,41 @@ Alpine.data('activityCalendar', (config) => ({
     },
 }));
 
+Alpine.data('timePicker24', (config) => ({
+    open: false,
+    hour: String(config.initial).slice(0, 2) || '00',
+    minute: String(config.initial).slice(3, 5) || '00',
+
+    get value() {
+        return `${this.hour}:${this.minute}`;
+    },
+
+    toggle() {
+        this.open = ! this.open;
+
+        if (this.open) {
+            this.scrollToSelected();
+        }
+    },
+
+    commit() {
+        this.scrollToSelected();
+    },
+
+    scrollToSelected() {
+        this.$nextTick(() => {
+            ['hourList', 'minuteList'].forEach((ref) => {
+                const list = this.$refs[ref];
+                const selected = list?.querySelector('.is-selected');
+
+                if (list && selected) {
+                    list.scrollTop = selected.offsetTop - (list.clientHeight / 2) + (selected.clientHeight / 2);
+                }
+            });
+        });
+    },
+}));
+
 window.Alpine = Alpine;
 
 Alpine.start();

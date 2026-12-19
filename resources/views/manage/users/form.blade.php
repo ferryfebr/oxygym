@@ -16,6 +16,9 @@
             <div class="grid-2">
                 <x-input name="name" label="Nama" :value="old('name', $user->name)" :error="$errors->first('name')"
                     required />
+                <x-input name="username" label="Username" :value="old('username', $user->username)"
+                    :error="$errors->first('username')" :hint="$user->exists ? 'Username dipakai untuk login.' : 'Username tidak boleh sama dengan akun lain.'"
+                    required autocomplete="off" />
                 <x-input name="email" label="Email" type="email" :value="old('email', $user->email)"
                     :error="$errors->first('email')" required />
 
@@ -35,10 +38,10 @@
 
                 <x-input name="password" label="Kata sandi" type="password"
                     :error="$errors->first('password')" :hint="$user->exists ? 'Isi hanya jika ingin mereset kata sandi.' : 'Minimal 8 karakter, huruf dan angka.'"
-                    :required="! $user->exists" autocomplete="new-password" />
+                    :required="! $user->exists" autocomplete="off" />
 
                 <x-input name="password_confirmation" label="Ulangi kata sandi" type="password"
-                    autocomplete="new-password" />
+                    autocomplete="off" />
             </div>
 
             <label class="cluster caption text-secondary">

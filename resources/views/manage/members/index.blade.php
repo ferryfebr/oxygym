@@ -19,6 +19,7 @@
                     <option value="active" @selected($status === 'active')>Aktif</option>
                     <option value="expiring" @selected($status === 'expiring')>Hampir habis</option>
                     <option value="expired" @selected($status === 'expired')>Kedaluwarsa</option>
+                    <option value="not_member" @selected($status === 'not_member')>Belum member</option>
                 </select>
             </div>
 
@@ -46,6 +47,10 @@
         <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'expired']) }}"
             aria-label="Tampilkan member kedaluwarsa">
             <x-badge status="expired" label="Kedaluwarsa {{ $statusCounts['expired'] }}" />
+        </a>
+        <a class="badge-link" href="{{ route('manage.members.index', ['status' => 'not_member']) }}"
+            aria-label="Tampilkan member belum member">
+            <x-badge status="not_member" label="Belum member {{ $statusCounts['not_member'] }}" />
         </a>
         <span class="badge badge--info">Sedang latihan hari ini: {{ count($activeTodayIds) }}</span>
     </div>

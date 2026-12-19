@@ -21,10 +21,10 @@
 
                 <x-input name="password" label="Kata sandi" type="password"
                     :error="$errors->first('password')" :hint="$user->exists ? 'Isi hanya jika ingin mereset kata sandi.' : 'Minimal 8 karakter, huruf dan angka.'"
-                    :required="! $user->exists" autocomplete="new-password" />
+                    :required="! $user->exists" autocomplete="off" />
 
                 <x-input name="password_confirmation" label="Ulangi kata sandi" type="password"
-                    autocomplete="new-password" />
+                    autocomplete="off" />
             </div>
 
             <label class="cluster caption text-secondary">

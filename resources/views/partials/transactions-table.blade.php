@@ -11,7 +11,7 @@
                 @if ($transaction->status === App\Enums\TransactionStatus::PAID)
                     <x-badge status="active" label="LUNAS" />
                 @else
-                    <x-badge status="void" />
+                    <x-badge status="void" label="DIBATALKAN" />
                 @endif
             </td>
             <td data-label="Aksi" class="is-numeric">

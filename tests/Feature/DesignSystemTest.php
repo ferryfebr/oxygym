@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class DesignSystemTest extends TestCase
@@ -131,5 +132,42 @@ class DesignSystemTest extends TestCase
         $view->assertSee('app-sidebar', false);
         $view->assertSee('class="content"', false);
         $view->assertSee('sidebar__nav', false);
+    }
+
+    public function test_management_shell_has_mobile_hamburger_drawer(): void
+    {
+        $this->withoutVite();
+        $owner = User::factory()->owner()->create(['must_change_password' => false]);
+
+        $html = $this->actingAs($owner)->get('/manage/dashboard')->assertOk()->getContent();
+
+        $this->assertStringContainsString('mobile-menu-toggle', $html);
+        $this->assertStringContainsString('sidebar-backdrop', $html);
+        $this->assertStringContainsString('sidebar--open', $html);
+        $this->assertStringContainsString('mobileOpen = true', $html);
+        $this->assertStringContainsString('mobileOpen = false', $html);
+        $this->assertStringNotContainsString('sidebar-toggle', $html);
+        $this->assertStringNotContainsString('collapsed', $html);
+
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('.icon-btn.mobile-menu-toggle', $css);
+        $this->assertStringContainsString('.app-shell:not(.app-shell--portal) .sidebar--open', $css);
+        $this->assertStringContainsString('width: 320px', $css);
+        $this->assertStringContainsString('transform: translateX(-100%)', $css);
+    }
+
+    public function test_password_fields_do_not_request_browser_generated_passwords(): void
+    {
+        foreach (File::allFiles(resource_path('views')) as $file) {
+            if (! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+
+            $this->assertStringNotContainsString(
+                'autocomplete="new-password"',
+                $file->getContents(),
+                "{$file->getRelativePathname()} masih meminta browser membuat password otomatis.",
+            );
+        }
     }
 }

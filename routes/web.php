@@ -4,10 +4,12 @@ use App\Http\Controllers\Admin\OwnerController as AdminOwnerController;
 use App\Http\Controllers\Admin\RetentionSettingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Manage\AccountController as ManageAccountController;
 use App\Http\Controllers\Manage\ActivityLogController;
 use App\Http\Controllers\Manage\AnnouncementController;
 use App\Http\Controllers\Manage\DashboardController as ManageDashboardController;
 use App\Http\Controllers\Manage\MemberController;
+use App\Http\Controllers\Manage\MemberRegistrationController as ManageMemberRegistrationController;
 use App\Http\Controllers\Manage\MemberTrainerController;
 use App\Http\Controllers\Manage\PackageController;
 use App\Http\Controllers\Manage\ProductController;
@@ -19,6 +21,7 @@ use App\Http\Controllers\Manage\TransactionController as ManageTransactionContro
 use App\Http\Controllers\Manage\UserController;
 use App\Http\Controllers\Member\CheckInController as MemberCheckInController;
 use App\Http\Controllers\Member\DashboardController as MemberDashboardController;
+use App\Http\Controllers\MemberRegistrationController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\Pos\CheckoutController;
 use App\Http\Controllers\Pos\MemberAccountController;
@@ -36,16 +39,34 @@ Route::get('/', function () {
         : redirect()->route('login');
 })->name('home');
 
-Route::middleware('guest')->group(function () {
-    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
+$loginPath = trim((string) config('auth.login_path', 'o9x4k7m2v8q1c6f3'), '/');
+$loginPath = $loginPath !== '' ? $loginPath : 'o9x4k7m2v8q1c6f3';
+
+Route::middleware('guest')->group(function () use ($loginPath) {
+    Route::get($loginPath, [AuthController::class, 'showLogin'])->name('login');
+    Route::post($loginPath, [AuthController::class, 'login'])->name('login.attempt');
+
+    Route::get('/daftar', [MemberRegistrationController::class, 'create'])->name('register');
+    Route::post('/daftar', [MemberRegistrationController::class, 'store'])->middleware('throttle:10,1')->name('register.store');
 });
+
+$approvalPath = trim((string) config('members.approval_path', 'k7m2x9p4v6n1q8t3'), '/');
+$approvalPath = $approvalPath !== '' ? $approvalPath : 'k7m2x9p4v6n1q8t3';
+
+Route::middleware(['auth', 'active', 'force-password', 'role:owner,cashier'])
+    ->prefix($approvalPath)
+    ->name('member-registrations.')
+    ->group(function () {
+        Route::get('/', [ManageMemberRegistrationController::class, 'index'])->name('index');
+        Route::post('/{registration}/approve', [ManageMemberRegistrationController::class, 'approve'])->name('approve');
+        Route::post('/{registration}/reject', [ManageMemberRegistrationController::class, 'reject'])->name('reject');
+    });
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->middleware('force-password')->name('dashboard');
     Route::get('/password/change', [PasswordController::class, 'edit'])->name('password.change');
-    Route::put('/password/change', [PasswordController::class, 'update']);
+    Route::put('/password/change', [PasswordController::class, 'update'])->middleware('throttle:10,1');
 });
 
 Route::middleware(['auth', 'active', 'force-password'])->group(function () {
@@ -58,6 +79,12 @@ Route::middleware(['auth', 'active', 'force-password'])->group(function () {
 
     Route::prefix('manage')->name('manage.')->middleware('role:owner')->group(function () {
         Route::get('/dashboard', ManageDashboardController::class)->name('dashboard');
+
+        Route::get('/account', [ManageAccountController::class, 'edit'])->name('account.edit');
+        Route::put('/account', [ManageAccountController::class, 'update'])->name('account.update')->middleware('throttle:10,1');
+        Route::put('/reminder-template', [MemberController::class, 'updateReminderTemplate'])
+            ->name('members.reminder-template.update')
+            ->middleware('throttle:10,1');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
@@ -152,11 +179,11 @@ Route::middleware(['auth', 'active', 'force-password'])->group(function () {
         Route::get('/dashboard', TrainerDashboardController::class)->name('dashboard');
         Route::get('/members/{member}', [TrainerMemberController::class, 'show'])->name('members.show');
         Route::get('/sessions', [TrainerSessionController::class, 'index'])->name('sessions.index');
-        Route::post('/sessions', [TrainerSessionController::class, 'store'])->name('sessions.store');
+        Route::post('/sessions', [TrainerSessionController::class, 'store'])->name('sessions.store')->middleware('throttle:30,1');
     });
 
     Route::prefix('member')->name('member.')->middleware('role:member')->group(function () {
         Route::get('/dashboard', MemberDashboardController::class)->name('dashboard');
-        Route::post('/check-in', [MemberCheckInController::class, 'store'])->name('check-in');
+        Route::post('/check-in', [MemberCheckInController::class, 'store'])->name('check-in')->middleware('throttle:10,1');
     });
 });

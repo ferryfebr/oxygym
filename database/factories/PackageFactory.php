@@ -21,6 +21,7 @@ class PackageFactory extends Factory
             'valid_days' => null,
             'price' => 350000,
             'is_active' => true,
+            'auto_register_member' => true,
         ];
     }
 
@@ -31,6 +32,7 @@ class PackageFactory extends Factory
             'duration_days' => $days,
             'visit_quota' => null,
             'valid_days' => null,
+            'auto_register_member' => $days >= 30,
         ]);
     }
 
@@ -41,6 +43,7 @@ class PackageFactory extends Factory
             'duration_days' => null,
             'visit_quota' => $quota,
             'valid_days' => $validDays,
+            'auto_register_member' => false,
         ]);
     }
 
@@ -52,6 +55,7 @@ class PackageFactory extends Factory
             'visit_quota' => 1,
             'valid_days' => null,
             'price' => 30000,
+            'auto_register_member' => false,
         ]);
     }
 
@@ -63,6 +67,7 @@ class PackageFactory extends Factory
             'visit_quota' => $quota,
             'valid_days' => 60,
             'price' => 800000,
+            'auto_register_member' => false,
         ]);
     }
 

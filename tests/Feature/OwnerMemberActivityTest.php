@@ -66,6 +66,31 @@ class OwnerMemberActivityTest extends TestCase
             ->assertSee('Check-in pukul 09:00');
     }
 
+    public function test_owner_member_list_orders_training_then_newest_members(): void
+    {
+        $owner = User::factory()->owner()->create(['must_change_password' => false]);
+        $cashier = User::factory()->cashier()->create();
+
+        $older = Member::factory()->create(['name' => 'Member Lama']);
+        $older->forceFill(['created_at' => now()->subDays(3)])->save();
+
+        $newest = Member::factory()->create(['name' => 'Member Baru Ditambahkan']);
+
+        $training = Member::factory()->create(['name' => 'Sedang Latihan']);
+        $training->forceFill(['created_at' => now()->subDays(5)])->save();
+
+        Visit::factory()->create([
+            'member_id' => $training->id,
+            'cashier_id' => $cashier->id,
+            'checked_in_at' => today()->setTime(9, 0),
+            'checked_out_at' => null,
+        ]);
+
+        $this->actingAs($owner)->get('/manage/members')
+            ->assertOk()
+            ->assertSeeInOrder(['Sedang Latihan', 'Member Baru Ditambahkan', 'Member Lama']);
+    }
+
     public function test_owner_member_detail_shows_monthly_training_accumulation(): void
     {
         $owner = User::factory()->owner()->create(['must_change_password' => false]);

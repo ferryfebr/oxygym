@@ -21,6 +21,7 @@ class Member extends Model
         'member_code',
         'name',
         'phone',
+        'age',
         'birth_date',
         'photo_path',
         'note',
@@ -31,6 +32,7 @@ class Member extends Model
     {
         return [
             'birth_date' => 'date',
+            'age' => 'integer',
             'joined_at' => 'date',
         ];
     }
@@ -119,7 +121,17 @@ class Member extends Model
 
     public function scopeExpired(Builder $query): Builder
     {
-        return $query->whereDoesntHave('memberships', fn (Builder $query) => self::applyValidMembership($query));
+        return $query
+            ->whereHas('memberships', fn (Builder $query) => $query->where('status', '!=', MembershipStatus::VOID))
+            ->whereDoesntHave('memberships', fn (Builder $query) => self::applyValidMembership($query));
+    }
+
+    public function scopeNotMember(Builder $query): Builder
+    {
+        return $query->whereDoesntHave(
+            'memberships',
+            fn (Builder $query) => $query->where('status', '!=', MembershipStatus::VOID),
+        );
     }
 
     public function activeMembership(): ?Membership
@@ -174,7 +186,11 @@ class Member extends Model
             return 'active';
         }
 
-        return 'expired';
+        if ($this->memberships()->where('status', '!=', MembershipStatus::VOID)->exists()) {
+            return 'expired';
+        }
+
+        return 'not_member';
     }
 
     public function totalDurationDays(): int
@@ -188,6 +204,10 @@ class Member extends Model
 
     public function tier(): string
     {
+        if ($this->membership_status === 'not_member') {
+            return 'not_member';
+        }
+
         if ($this->membership_status === 'expired') {
             return 'expired';
         }
@@ -211,6 +231,7 @@ class Member extends Model
             'platinum' => 'MEMBER PLATINUM',
             'gold' => 'MEMBER GOLD',
             'silver' => 'MEMBER SILVER',
+            'not_member' => 'BELUM MEMBER',
             default => 'SUDAH KEDALUWARSA',
         };
     }

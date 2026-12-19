@@ -21,13 +21,21 @@ class UserManagementTest extends TestCase
         ]);
         $owner = User::factory()->owner()->create(['must_change_password' => false]);
         $cashier = User::factory()->cashier()->create(['email' => 'kasir@example.test']);
+        $trainer = User::factory()->trainer()->create(['email' => 'pt@example.test']);
+        $member = User::factory()->member()->create(['email' => 'member@example.test']);
 
         $this->actingAs($owner)->get('/manage/users')
             ->assertOk()
             ->assertDontSee($superAdmin->email)
+            ->assertDontSee($trainer->email)
+            ->assertDontSee($member->email)
             ->assertSee($cashier->email);
 
         $this->actingAs($owner)->get("/manage/users/{$superAdmin->id}/edit")
+            ->assertNotFound();
+        $this->actingAs($owner)->get("/manage/users/{$trainer->id}/edit")
+            ->assertNotFound();
+        $this->actingAs($owner)->get("/manage/users/{$member->id}/edit")
             ->assertNotFound();
 
         $this->actingAs($owner)->delete("/manage/users/{$superAdmin->id}", ['reason' => 'tes'])
@@ -192,6 +200,7 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($owner)->post('/manage/users', [
             'name' => 'Kasir Baru',
+            'username' => 'Kasir.Baru',
             'email' => 'kasir.baru@example.test',
             'role' => Role::CASHIER->value,
             'password' => 'kasir12345',
@@ -200,21 +209,41 @@ class UserManagementTest extends TestCase
         ])->assertRedirect('/manage/users');
 
         $created = User::where('email', 'kasir.baru@example.test')->firstOrFail();
+        $this->assertSame('kasir.baru', $created->username);
         $this->assertTrue($created->must_change_password);
         $this->assertFalse($created->is_hidden);
     }
 
-    public function test_owner_cannot_create_privileged_roles(): void
+    public function test_owner_only_manages_cashier_accounts_on_user_page(): void
     {
         $owner = User::factory()->owner()->create(['must_change_password' => false]);
+        $cashier = User::factory()->cashier()->create([
+            'username' => 'kasir.lama',
+            'email' => 'kasir.lama@example.test',
+        ]);
 
-        $this->actingAs($owner)->post('/manage/users', [
-            'name' => 'Owner Baru',
-            'email' => 'owner.baru@example.test',
-            'role' => Role::OWNER->value,
-            'password' => 'owner12345',
-            'password_confirmation' => 'owner12345',
-        ])->assertSessionHasErrors('role');
+        foreach ([Role::OWNER, Role::TRAINER, Role::MEMBER] as $role) {
+            $this->actingAs($owner)->post('/manage/users', [
+                'name' => 'Akun Lain',
+                'username' => 'akun.'.$role->value,
+                'email' => 'akun.'.$role->value.'@example.test',
+                'role' => $role->value,
+                'password' => 'akun12345',
+                'password_confirmation' => 'akun12345',
+            ])->assertSessionHasErrors('role');
+        }
+
+        $this->actingAs($owner)->put("/manage/users/{$cashier->id}", [
+            'name' => 'Kasir Diubah',
+            'username' => 'Kasir.Baru',
+            'email' => 'kasir.lama@example.test',
+            'role' => Role::CASHIER->value,
+            'is_active' => '1',
+        ])->assertRedirect('/manage/users');
+
+        $cashier->refresh();
+        $this->assertSame('Kasir Diubah', $cashier->name);
+        $this->assertSame('kasir.baru', $cashier->username);
     }
 
     public function test_super_admin_can_create_and_update_owner_account(): void

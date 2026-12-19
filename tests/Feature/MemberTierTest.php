@@ -69,6 +69,10 @@ class MemberTierTest extends TestCase
         $this->assertSame('MEMBER PLATINUM', $platinum->tierLabel());
         $this->assertSame('expired', $expired->tier());
         $this->assertSame('SUDAH KEDALUWARSA', $expired->tierLabel());
+
+        $notMember = Member::factory()->create();
+        $this->assertSame('not_member', $notMember->tier());
+        $this->assertSame('BELUM MEMBER', $notMember->tierLabel());
     }
 
     public function test_member_portal_card_uses_tier_class_and_label(): void
@@ -96,6 +100,19 @@ class MemberTierTest extends TestCase
         $this->actingAs($expiredUser)->get('/member/dashboard')
             ->assertOk()
             ->assertSee('member-card--expired', false)
-            ->assertSee('SUDAH KEDALUWARSA');
+            ->assertSee('SUDAH KEDALUWARSA')
+            ->assertSee('Keanggotaan sudah kedaluwarsa')
+            ->assertDontSee('Check-in Sekarang');
+    }
+
+    public function test_active_member_portal_shows_check_in_button(): void
+    {
+        $user = User::factory()->member()->create();
+        $member = Member::factory()->create(['user_id' => $user->id]);
+        Membership::factory()->state(['member_id' => $member->id])->create();
+
+        $this->actingAs($user)->get('/member/dashboard')
+            ->assertOk()
+            ->assertSee('Check-in Sekarang');
     }
 }

@@ -21,6 +21,13 @@
             <x-button variant="primary" type="submit" class="btn--pos">Masuk</x-button>
         </form>
 
+        <div class="stack" style="gap: var(--space-2);">
+            <a class="btn btn--ghost btn--pos" href="{{ route('register') }}">Daftar Member Baru</a>
+            <p class="caption text-muted" style="text-align: center;">
+                Belum punya akun? Daftar terlebih dahulu, lalu tunggu persetujuan owner atau kasir.
+            </p>
+        </div>
+
         <p class="caption text-muted">Lupa kata sandi? Hubungi owner.</p>
     </div>
 @endsection

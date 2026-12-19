@@ -5,16 +5,19 @@
 
 @section('content')
     <div class="page-toolbar">
-        <p class="caption text-muted">Kelola akun kasir, PT, dan member.</p>
+        <p class="caption text-muted">
+            Kelola akun kasir dan owner. Akun PT dikelola di halaman PT, akun member di halaman Member.
+        </p>
         @can('create', App\Models\User::class)
             <x-button variant="primary" :href="route('manage.users.create')">Tambah akun</x-button>
         @endcan
     </div>
 
-    <x-table :headers="['Nama', 'Email', 'Peran', 'Status', ['label' => 'Aksi', 'numeric' => true]]">
+    <x-table :headers="['Nama', 'Username', 'Email', 'Peran', 'Status', ['label' => 'Aksi', 'numeric' => true]]">
         @forelse ($users as $user)
             <tr>
                 <td data-label="Nama">{{ $user->name }}</td>
+                <td data-label="Username">{{ $user->username ?? '—' }}</td>
                 <td data-label="Email">{{ $user->email }}</td>
                 <td data-label="Peran"><span class="badge badge--void">{{ $user->role->label() }}</span></td>
                 <td data-label="Status">
@@ -26,6 +29,10 @@
                 </td>
                 <td data-label="Aksi" class="is-numeric">
                     <div class="table-actions">
+                        @if ($user->id === auth()->id())
+                            <x-button variant="ghost" :href="route('manage.account.edit')">Ubah akun</x-button>
+                        @endif
+
                         @can('update', $user)
                             <x-button variant="ghost" :href="route('manage.users.edit', $user)">Ubah</x-button>
 
@@ -45,8 +52,8 @@
             </tr>
         @empty
             <tr>
-                <td colspan="5">
-                    <div class="empty-state">Belum ada akun. Tambahkan kasir atau PT terlebih dahulu.</div>
+                <td colspan="6">
+                    <div class="empty-state">Belum ada akun kasir atau owner.</div>
                 </td>
             </tr>
         @endforelse

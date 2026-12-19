@@ -116,6 +116,7 @@ class DemoSeeder extends Seeder
                 'valid_days' => $valid,
                 'price' => $price,
                 'is_active' => true,
+                'auto_register_member' => $type === PackageType::DURATION && (int) $days >= 30,
             ]);
         }
 
@@ -133,6 +134,7 @@ class DemoSeeder extends Seeder
                 'valid_days' => 30,
                 'price' => $singlePrice,
                 'is_active' => true,
+                'auto_register_member' => false,
             ]);
 
             $pack = Package::create([
@@ -143,6 +145,7 @@ class DemoSeeder extends Seeder
                 'valid_days' => 60,
                 'price' => $packPrice,
                 'is_active' => true,
+                'auto_register_member' => false,
             ]);
 
             if ($index === 0) {

@@ -23,7 +23,11 @@
                 default => $package->visit_quota . ' kunjungan',
             },
             'requires_member' => $package->type->requiresMember(),
+            'auto_register_member' => $package->autoRegistersMember(),
             'qualifies_membership' => $package->qualifiesForMembership(),
+            'locked_without_member' => $package->type->value !== 'pt_session'
+                && $package->type->requiresMember()
+                && ! $package->autoRegistersMember(),
             'trainer_id' => $package->trainer_id,
             'trainer_name' => $package->trainer?->name,
         ])->keyBy('id');
@@ -140,7 +144,7 @@
                                     <span class="pos-result__body">
                                         <span class="pos-result__name" x-text="result.name"></span>
                                         <span class="caption text-muted"
-                                            x-text="`${result.member_code} · ${result.phone}`"></span>
+                                            x-text="`${result.member_code} · ${result.phone || "-"}`"></span>
                                         <span class="caption text-secondary" x-show="result.package_name"
                                             x-text="result.package_name"></span>
                                     </span>
@@ -165,7 +169,7 @@
                                         <span class="badge" :class="statusClass(member.status)"
                                             x-text="statusLabel(member.status)"></span>
                                     </div>
-                                    <p class="caption text-muted" x-text="`${member.member_code} · ${member.phone}`"></p>
+                                    <p class="caption text-muted" x-text="`${member.member_code} · ${member.phone || "-"}`"></p>
                                     <div class="pos-member__meta">
                                         <span class="pos-chip"
                                             :class="{ 'pos-chip--muted': ! member.package_name }"
@@ -197,14 +201,15 @@
                             </div>
                             <div class="field">
                                 <label class="field__label" for="guest_phone"
-                                    x-text="isNewMemberMode ? 'Nomor HP calon member' : 'HP tamu (opsional)'">HP tamu (opsional)</label>
+                                    x-text="isNewMemberMode ? 'Nomor HP calon member (opsional)' : 'HP tamu (opsional)'">HP tamu (opsional)</label>
                                 <input id="guest_phone" name="guest_phone" class="input" x-model="guestPhone"
-                                    :placeholder="isNewMemberMode ? '' : 'Opsional'" autocomplete="off">
+                                    placeholder="Opsional" autocomplete="off">
                             </div>
                         </div>
                         <p class="caption text-muted" x-show="isNewMemberMode">
                             Member dibuat otomatis setelah pembayaran dan langsung aktif dengan paket gym minimal 1 bulan.
-                            Username dan password login diisi setelah pembayaran berhasil.
+                            Nomor HP opsional dan bisa ditambahkan nanti. Username dan password login diisi setelah
+                            pembayaran berhasil.
                         </p>
                     </div>
                 </section>
@@ -255,7 +260,11 @@
                                         $type = $package->type->value;
                                     @endphp
                                     <button type="button" class="pos-item pos-item--tile"
-                                        :class="{ 'is-added': qtyInCart('package', {{ $package->id }}) > 0 }"
+                                        :class="{
+                                            'is-added': qtyInCart('package', {{ $package->id }}) > 0,
+                                            'is-locked': isPackageLocked({{ Js::from($data) }})
+                                        }"
+                                        :disabled="isPackageLocked({{ Js::from($data) }})"
                                         @click="addItem('package', {{ Js::from($data) }})">
                                         <span class="pos-item__added" x-show="qtyInCart('package', {{ $package->id }}) > 0"
                                             x-cloak x-text="`${qtyInCart('package', {{ $package->id }})}×`"
@@ -301,7 +310,15 @@
                                         </span>
                                         <span class="pos-item__bottom">
                                             <span class="pos-item__price">{{ rupiah($package->price) }}</span>
-                                            <span class="pos-item__add" aria-hidden="true">+ Tambah</span>
+                                            <span class="pos-item__add" aria-hidden="true">
+                                                @if ($data['locked_without_member'])
+                                                    <span x-show="isPackageLocked({{ Js::from($data) }})"
+                                                        class="pos-item__lock">Perlu member</span>
+                                                    <span x-show="! isPackageLocked({{ Js::from($data) }})">+ Tambah</span>
+                                                @else
+                                                    + Tambah
+                                                @endif
+                                            </span>
                                         </span>
                                     </button>
                                 @endforeach
@@ -684,9 +701,9 @@
 
                     <x-input name="username" label="Username" :value="old('username')"
                         :error="$errors->first('username')" required autocomplete="off"
-                        hint="Username tidak boleh sama dengan member atau akun lain." />
+                        hint="Username tidak boleh sama dengan akun lain." />
                     <x-input name="password" label="Password" type="password"
-                        :error="$errors->first('password')" required autocomplete="new-password"
+                        :error="$errors->first('password')" required autocomplete="off"
                         hint="Minimal 8 karakter, huruf dan angka." />
                 </form>
                 <x-slot:footer>

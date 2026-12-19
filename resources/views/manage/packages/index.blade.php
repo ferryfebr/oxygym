@@ -14,7 +14,12 @@
     <x-table :headers="['Nama', 'Jenis', 'Durasi / Kuota', 'Masa berlaku', ['label' => 'Harga', 'numeric' => true], 'Status', ['label' => 'Aksi', 'numeric' => true]]">
         @forelse ($packages as $package)
             <tr>
-                <td data-label="Nama">{{ $package->name }}</td>
+                <td data-label="Nama">
+                    {{ $package->name }}
+                    @if ($package->auto_register_member)
+                        <span class="caption text-muted" style="display: block;">Otomatis jadi member</span>
+                    @endif
+                </td>
                 <td data-label="Jenis">{{ $package->type->label() }}</td>
                 <td data-label="Durasi / Kuota">
                     {{ $package->type->value === 'duration' ? $package->duration_days . ' hari' : $package->visit_quota . ' kunjungan' }}

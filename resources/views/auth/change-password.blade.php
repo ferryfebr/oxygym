@@ -13,10 +13,10 @@
                 :error="$errors->first('current_password')" required autocomplete="current-password" />
 
             <x-input name="password" label="Kata sandi baru" type="password" :error="$errors->first('password')"
-                hint="Minimal 8 karakter, mengandung huruf dan angka." required autocomplete="new-password" />
+                hint="Minimal 8 karakter, mengandung huruf dan angka." required autocomplete="off" />
 
             <x-input name="password_confirmation" label="Ulangi kata sandi baru" type="password" required
-                autocomplete="new-password" />
+                autocomplete="off" />
 
             <div class="form-actions">
                 <x-button variant="primary" type="submit">Simpan kata sandi</x-button>

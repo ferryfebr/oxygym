@@ -26,6 +26,13 @@ class AuthController extends Controller
         $identifier = trim($request->string('email')->toString());
         $normalizedUsername = User::normalizeUsername($identifier);
         $throttleKey = Str::lower($identifier).'|'.$request->ip();
+        $ipThrottleKey = 'login-ip|'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($ipThrottleKey, 20)) {
+            throw ValidationException::withMessages([
+                'email' => 'Terlalu banyak percobaan masuk dari jaringan ini. Coba lagi dalam '.RateLimiter::availableIn($ipThrottleKey).' detik.',
+            ]);
+        }
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             throw ValidationException::withMessages([
@@ -34,6 +41,7 @@ class AuthController extends Controller
         }
 
         RateLimiter::hit($throttleKey, 60);
+        RateLimiter::hit($ipThrottleKey, 60);
 
         $user = User::query()
             ->where(function ($query) use ($identifier, $normalizedUsername) {
@@ -56,6 +64,7 @@ class AuthController extends Controller
         }
 
         RateLimiter::clear($throttleKey);
+        RateLimiter::clear($ipThrottleKey);
 
         Auth::login($user);
         $request->session()->regenerate();

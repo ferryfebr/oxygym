@@ -20,6 +20,10 @@ class CheckInService
     public function checkIn(Member $member, ?User $actor = null): array
     {
         return DB::transaction(function () use ($member, $actor) {
+            // Serialisasi check-in per member agar klik ganda/permintaan paralel
+            // tidak menghasilkan dua kunjungan pada hari yang sama.
+            Member::whereKey($member->id)->lockForUpdate()->firstOrFail();
+
             $alreadyToday = Visit::query()
                 ->where('member_id', $member->id)
                 ->whereDate('checked_in_at', today())

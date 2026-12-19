@@ -51,6 +51,7 @@ class PosService
             $lines = [];
             $subtotal = 0;
             $needsGuest = false;
+            $hasAutoRegisterMember = false;
             $hasQualifyingGymPackage = false;
             $hasPtPackage = false;
 
@@ -60,6 +61,10 @@ class PosService
                 if ($item['item_type'] === 'package') {
                     $package = $packages->get($item['item_id'])
                         ?? throw new \DomainException('Paket tidak ditemukan atau sudah nonaktif.');
+
+                    if ($package->autoRegistersMember()) {
+                        $hasAutoRegisterMember = true;
+                    }
 
                     if ($package->qualifiesForMembership()) {
                         $hasQualifyingGymPackage = true;
@@ -98,15 +103,15 @@ class PosService
             $guestName = trim((string) ($data['guest_name'] ?? ''));
             $guestPhone = trim((string) ($data['guest_phone'] ?? ''));
 
-            if (! $member && $hasQualifyingGymPackage) {
-                if ($guestName === '' || $guestPhone === '') {
-                    throw new \DomainException('Isi nama dan nomor HP calon member untuk paket gym minimal 1 bulan.');
+            if (! $member && $hasAutoRegisterMember) {
+                if ($guestName === '') {
+                    throw new \DomainException('Isi nama calon member untuk paket gym minimal 1 bulan.');
                 }
 
                 $member = Member::create([
                     'member_code' => Member::nextMemberCode(),
                     'name' => $guestName,
-                    'phone' => $guestPhone,
+                    'phone' => $guestPhone !== '' ? $guestPhone : null,
                     'joined_at' => $effectiveDate->toDateString(),
                 ]);
                 $createdMember = $member;
@@ -114,7 +119,6 @@ class PosService
                 $this->logger->log('activity', 'member.created', $member, null, [
                     'member_code' => $member->member_code,
                     'name' => $member->name,
-                    'phone' => $member->phone,
                     'joined_at' => $effectiveDate->toDateString(),
                     'source' => 'pos_checkout',
                 ]);

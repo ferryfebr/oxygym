@@ -25,6 +25,7 @@ class Package extends Model
         'valid_days',
         'price',
         'is_active',
+        'auto_register_member',
     ];
 
     protected function casts(): array
@@ -33,6 +34,7 @@ class Package extends Model
             'type' => PackageType::class,
             'price' => 'integer',
             'is_active' => 'boolean',
+            'auto_register_member' => 'boolean',
         ];
     }
 
@@ -44,6 +46,11 @@ class Package extends Model
     public function trainer(): BelongsTo
     {
         return $this->belongsTo(Trainer::class)->withTrashed();
+    }
+
+    public function autoRegistersMember(): bool
+    {
+        return (bool) $this->auto_register_member;
     }
 
     public function qualifiesForMembership(): bool

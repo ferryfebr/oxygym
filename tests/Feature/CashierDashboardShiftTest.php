@@ -50,7 +50,7 @@ class CashierDashboardShiftTest extends TestCase
             ->assertDontSee('name="to"', false);
     }
 
-    public function test_cashier_transaction_page_ignores_filters_and_is_limited_to_today(): void
+    public function test_cashier_transaction_page_shows_all_transactions_and_supports_filters(): void
     {
         $cashier = User::factory()->cashier()->create();
         $otherCashier = User::factory()->cashier()->create();
@@ -70,19 +70,24 @@ class CashierDashboardShiftTest extends TestCase
             'code' => 'OXY-OTHER-TODAY-0001',
             'paid_at' => now(),
         ]);
+        Transaction::factory()->void()->create([
+            'cashier_id' => $otherCashier->id,
+            'code' => 'OXY-OTHER-VOID-0001',
+            'paid_at' => today()->setTime(11, 0),
+        ]);
 
         $query = http_build_query([
-            'from' => today()->subDays(30)->toDateString(),
-            'to' => today()->addDay()->toDateString(),
+            'from' => today()->subDay()->toDateString(),
+            'to' => today()->toDateString(),
             'status' => 'void',
-            'cashier_id' => $otherCashier->id,
         ]);
 
         $this->actingAs($cashier)->get('/pos/transactions?'.$query)
             ->assertOk()
-            ->assertSee('Pemasukan hari ini')
-            ->assertDontSee('name="status"', false)
-            ->assertSee('OXY-CASHIER-TODAY-0001')
+            ->assertSee('Terapkan Filter')
+            ->assertSee('DIBATALKAN')
+            ->assertSee('OXY-OTHER-VOID-0001')
+            ->assertDontSee('OXY-CASHIER-TODAY-0001')
             ->assertDontSee('OXY-CASHIER-OLD-0001')
             ->assertDontSee('OXY-OTHER-TODAY-0001');
     }

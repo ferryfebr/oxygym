@@ -21,6 +21,7 @@
             $statusLabel = match ($membershipStatus) {
                 'active' => 'AKTIF',
                 'expiring' => 'HAMPIR HABIS',
+                'not_member' => 'BELUM MEMBER',
                 default => 'KEDALUWARSA',
             };
             $isCheckedInToday = $todayVisit && ! $todayVisit->checked_out_at;
@@ -69,7 +70,7 @@
                     </div>
 
                     <div class="cluster" style="justify-content: space-between;">
-                        <span class="caption">{{ $member->phone }}</span>
+                        <span class="caption">{{ $member->phone ?: "-" }}</span>
                         <span class="member-card__tier">{{ $tierLabel }}</span>
                     </div>
                 </div>
@@ -96,7 +97,18 @@
                     @endif
 
                     <div style="margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle);">
-                        @if ($isCheckedInToday)
+                        @if ($membershipStatus === 'not_member')
+                            <p class="stat-label">Check-in mandiri</p>
+                            <p class="caption text-muted">
+                                Anda belum terdaftar sebagai member aktif. Pilih paket di kasir untuk aktif dan dapat
+                                check-in.
+                            </p>
+                        @elseif ($membershipStatus === 'expired')
+                            <p class="stat-label">Check-in mandiri</p>
+                            <p class="caption text-muted">
+                                Keanggotaan sudah kedaluwarsa. Perpanjang paket di kasir untuk dapat check-in.
+                            </p>
+                        @elseif ($isCheckedInToday)
                             <p class="stat-label">Aktivitas hari ini</p>
                             <p class="h2">Sedang latihan</p>
                             <p class="caption text-muted">
